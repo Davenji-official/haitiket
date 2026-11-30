@@ -1,3 +1,6 @@
+import 'attached_couriers.dart';
+import 'order_progress.dart';
+import 'order_groups.dart';
 import 'community_links.dart';
 import 'order_details.dart';
 import 'qr_scan.dart';
@@ -328,7 +331,7 @@ class _CheckoutState extends State<CheckoutScreen> {
           ),
           Builder(builder: (_) {
             WidgetsBinding.instance.addPostFrameCallback((_) => refreshEstimates());
-            String fmt(int m) => m < 90 ? '$m min' : (m < 60 * 48 ? '${(m / 60).toStringAsFixed(m % 60 == 0 ? 0 : 1)} h' : '${(m / 1440).toStringAsFixed(1)} jours');
+            String fmt(int m) => fmtDuration(m);
             final blockers = <String>[for (final e in estimates) ...((e['blockers'] as List?) ?? const []).map((b) => '${e['shop_name']} : $b')];
             final noCourier = mode == 'delivery' && estimates.isNotEmpty && estimates.any((e) => ((e['couriers_available'] as num?) ?? 0) == 0);
             return Container(
@@ -350,9 +353,9 @@ class _CheckoutState extends State<CheckoutScreen> {
                     RadioListTile<String>(
                       value: 'immediate',
                       enabled: immediateAvailable,
-                      title: Text(immediateAvailable ? '⚡ Immédiate (~45 min)' : '⚡ Immédiate (indisponible)'),
+                      title: Text(immediateAvailable ? '⚡ Immédiate' : '⚡ Immédiate (indisponible)'),
                       subtitle: Text(immediateAvailable
-                          ? 'Prête dès que possible · estimation ~${fmt(immediateMinutes)}${immediateMinutes > 45 ? ' (au-delà de l’objectif de 45 min)' : ''}. Objectif indicatif, sans garantie.${mode == 'delivery' ? ' Le prix de livraison est toujours proposé par les livreurs : vous choisissez l’offre qui vous convient. Un supplément d’immédiat peut être demandé par le vendeur.' : ' À retirer chez le vendeur (supplément d’immédiat possible).'}'
+                          ? 'Prête dès que possible · estimation du vendeur ~${fmt(immediateMinutes)}. Objectif indicatif, sans garantie.${mode == 'delivery' ? ' Le prix de livraison est toujours proposé par les livreurs : vous choisissez l’offre qui vous convient. Un supplément d’immédiat peut être demandé par le vendeur.' : ' À retirer chez le vendeur (supplément d’immédiat possible).'}'
                           : (blockers.isEmpty ? 'Vérification en cours…' : blockers.join('\n'))),
                     ),
                   ]),
@@ -597,6 +600,7 @@ class OrdersScreen extends StatefulWidget {
 }
 
 class _OrdersState extends State<OrdersScreen> with WidgetsBindingObserver {
+  OrderGroup group = OrderGroup.all;
   late Future<List<Map<String, dynamic>>> f = Repo.myOrders();
   final Set<String> payingOrders = <String>{};
   void reload() => setState(() => f = Repo.myOrders());
@@ -668,9 +672,40 @@ class _OrdersState extends State<OrdersScreen> with WidgetsBindingObserver {
             builder: (_, s) {
               if (s.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
               if (s.hasError) return ErrorState(s.error);
-              final items = s.data ?? [];
-              if (items.isEmpty) return const EmptyState(title: 'Aucune commande', text: 'Vos commandes apparaîtront ici.');
+              final all = s.data ?? [];
+              if (all.isEmpty) return const EmptyState(title: 'Aucune commande', text: 'Vos commandes apparaîtront ici.');
+              final items = all.where((o) => group == OrderGroup.all || groupOf('${o['status']}') == group).toList();
               return Column(children: [
+                OrderGroupBar(orders: all, selected: group, onSelect: (g) => setState(() => group = g)),
+                if (all.any((o) => isFinishedStatus('${o['status']}')))
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton.icon(
+                      onPressed: () async {
+                        final ok = await showDialog<bool>(
+                          context: context,
+                          builder: (d) => AlertDialog(
+                            title: const Text('Vider l’historique ?'),
+                            content: const Text('Les commandes terminées, livrées ou annulées seront retirées de VOTRE liste (elles restent conservées pour les litiges et la comptabilité).'),
+                            actions: [TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Annuler')), FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Vider'))],
+                          ),
+                        );
+                        if (ok != true) return;
+                        try {
+                          final n = await Repo.hideAllFinishedOrders('customer');
+                          if (mounted) {
+                            toast(context, '$n commande(s) retirée(s) de votre liste.');
+                            reload();
+                          }
+                        } catch (e) {
+                          if (mounted) toast(context, Repo.err(e));
+                        }
+                      },
+                      icon: const Icon(Icons.delete_sweep_outlined),
+                      label: const Text('Vider l’historique'),
+                    ),
+                  ),
+                if (items.isEmpty) Padding(padding: const EdgeInsets.all(14), child: Text('Aucune commande dans cette catégorie.', style: TextStyle(color: C.muted))),
                 for (final o in items)
                   Card(
                     color: C.card,
@@ -682,13 +717,13 @@ class _OrdersState extends State<OrdersScreen> with WidgetsBindingObserver {
                         Text(statusFr(o['status'] as String), style: const TextStyle(color: C.terracotta, fontWeight: FontWeight.w700)),
                         OrderProgress(status: '${o['status']}', delivery: '${o['delivery_mode']}' == 'delivery'),
                         dueBlock(o),
-                        if (o['status'] == 'CANCELLED' || o['status'] == 'REFUNDED')
+                        if (isFinishedStatus('${o['status']}'))
                           Align(
                             alignment: Alignment.centerRight,
                             child: TextButton.icon(
                               onPressed: () async {
                                 try {
-                                  await Repo.hideOrder('${o['id']}');
+                                  await Repo.hideOrderV83('${o['id']}');
                                   reload();
                                 } catch (e) {
                                   if (context.mounted) toast(context, Repo.err(e));
@@ -737,6 +772,7 @@ class _OrdersState extends State<OrdersScreen> with WidgetsBindingObserver {
                             )),
                             label: const Text('Suivre la livraison'),
                           ),
+                        if (o['status'] != 'PENDING_PAYMENT' && o['status'] != 'CANCELLED') TextButton.icon(icon: const Icon(Icons.timeline), onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => OrderProgressScreen(o['id'] as String))), label: const Text('Suivre la progression (carte en direct)')),
                         if (o['status'] == 'DELIVERED' || o['status'] == 'COMPLETED') TextButton(onPressed: () => reviewDialog(context, o['id'] as String), child: const Text('Laisser un avis')),
                         if (o['status'] == 'PAID')
                           TextButton(
@@ -814,6 +850,7 @@ class ShopPanel extends StatefulWidget {
 }
 
 class _ShopPanelState extends State<ShopPanel> {
+  OrderGroup orderGroup = OrderGroup.all;
   final name = TextEditingController(), price = TextEditingController(), stock = TextEditingController(), desc = TextEditingController();
   String? prodImg;
   String? catId;
@@ -902,7 +939,10 @@ class _ShopPanelState extends State<ShopPanel> {
     String? editCategory = p['category_id'] as String?;
     final orderOpts = await Repo.productOrderOptions(p['id'] as String);
     var immediateOk = orderOpts?['immediate_ok'] == true;
-    final prepC = TextEditingController(text: orderOpts?['prep_minutes']?.toString() ?? '');
+    final pm0 = (orderOpts?['prep_minutes'] as num?)?.toInt();
+    var prepUnit = pm0 == null ? 'min' : (pm0 >= 43200 && pm0 % 43200 == 0 ? 'mois' : (pm0 >= 1440 && pm0 % 1440 == 0 ? 'j' : (pm0 >= 60 && pm0 % 60 == 0 ? 'h' : 'min')));
+    final prepC = TextEditingController(text: pm0 == null ? '' : '${pm0 ~/ (prepUnit == 'mois' ? 43200 : (prepUnit == 'j' ? 1440 : (prepUnit == 'h' ? 60 : 1)))}');
+    var weightClass = '${orderOpts?['weight_class'] ?? 'light'}';
     final categories = await Repo.categories();
     final audienceOptions = ['Homme', 'Femme', 'Enfant', 'Adolescent', 'Unisexe'];
     final initialAudiences = (p['audiences'] as List?)?.map((x) => '$x').toSet() ?? <String>{};
@@ -934,8 +974,18 @@ class _ShopPanelState extends State<ShopPanel> {
             TextField(controller: price, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Prix (HTG)')),
             TextField(controller: stock, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Stock total')),
             TextField(controller: unit, decoration: const InputDecoration(labelText: 'Unité de vente (ex. unité, paire, lot, kg)')),
-            SwitchListTile(contentPadding: EdgeInsets.zero, value: immediateOk, onChanged: (v) => setDialogState(() => immediateOk = v), title: const Text('Commande immédiate possible (~45 min)'), subtitle: const Text('Seulement si disponible tout de suite chez vous.')),
-            TextField(controller: prepC, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Préparation standard en minutes (60 = 1 h, 1440 = 1 jour ; vide = réglage boutique)')),
+            SwitchListTile(contentPadding: EdgeInsets.zero, value: immediateOk, onChanged: (v) => setDialogState(() => immediateOk = v), title: const Text('Commande immédiate possible'), subtitle: const Text('Seulement si disponible tout de suite chez vous.')),
+            Row(children: [
+              Expanded(child: TextField(controller: prepC, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Délai de préparation standard (vide = réglage boutique)'))),
+              const SizedBox(width: 8),
+              DropdownButton<String>(value: prepUnit, items: const [DropdownMenuItem(value: 'min', child: Text('minutes')), DropdownMenuItem(value: 'h', child: Text('heures')), DropdownMenuItem(value: 'j', child: Text('jours')), DropdownMenuItem(value: 'mois', child: Text('mois'))], onChanged: (v) => setDialogState(() => prepUnit = v ?? 'min')),
+            ]),
+            DropdownButtonFormField<String>(
+              value: weightClass,
+              decoration: const InputDecoration(labelText: 'Poids du colis'),
+              items: const [DropdownMenuItem(value: 'light', child: Text('Léger')), DropdownMenuItem(value: 'medium', child: Text('Moyen')), DropdownMenuItem(value: 'heavy', child: Text('Lourd')), DropdownMenuItem(value: 'very_heavy', child: Text('Très lourd'))],
+              onChanged: (v) => setDialogState(() => weightClass = v ?? 'light'),
+            ),
             const Padding(padding: EdgeInsets.only(top: 10, bottom: 4), child: Text('Publics concernés (plusieurs choix possibles)', style: TextStyle(fontWeight: FontWeight.w800))),
             Wrap(spacing: 6, runSpacing: 2, children: [
               for (final a in audienceOptions)
@@ -1002,7 +1052,8 @@ class _ShopPanelState extends State<ShopPanel> {
       if (colorList.isNotEmpty) attrsOut['colors'] = colorList;
       attrsOut.removeWhere((k, v) => v == null || (v is List && v.isEmpty) || (v is String && v.isEmpty));
       try {
-        await Repo.sellerSetProductOrderOptions(p['id'] as String, immediateOk, int.tryParse(prepC.text.trim()));
+        final pv = double.tryParse(prepC.text.trim().replaceAll(',', '.'));
+        await Repo.sellerSetProductOptions(p['id'] as String, immediateOk, pv == null || pv <= 0 ? null : (pv * (prepUnit == 'mois' ? 43200 : (prepUnit == 'j' ? 1440 : (prepUnit == 'h' ? 60 : 1)))).round(), weightClass);
       } catch (e) {
         if (mounted) toast(context, 'Options immédiat/préparation non enregistrées : ${Repo.err(e)}');
       }
@@ -1092,7 +1143,7 @@ class _ShopPanelState extends State<ShopPanel> {
     final id = o['id'] as String;
     try {
       if (v == 'chat') return openChat(context, 'order', id);
-      if (v == 'pin') return showPin(context, id, 'Code de collecte');
+      if (v == 'pin') return showPin(context, id, 'Code de collecte (à donner au livreur)', role: 'seller');
       if (v == 'hide') {
         await Repo.hideOrder(id);
         if (mounted) toast(context, 'Commande retirée de votre liste (l\'historique reste conservé).');
@@ -1244,6 +1295,7 @@ class _ShopPanelState extends State<ShopPanel> {
           ),
           if (active) SellerDeliverySettingsCard(shopId: '${widget.shop['id']}'),
           if (active) SellerUsdRateCard(shopId: '${widget.shop['id']}'),
+          if (active) AttachedCouriersCard(shopId: '${widget.shop['id']}'),
           if (!official && widget.shop['status'] != 'closed') Wrap(spacing: 8, runSpacing: 4, children: [
             OutlinedButton.icon(onPressed: () => manageShop('rename'), icon: const Icon(Icons.edit_outlined), label: const Text('Modifier le nom')),
             if (widget.shop['status'] == 'active') OutlinedButton.icon(onPressed: () => manageShop('suspend'), icon: const Icon(Icons.pause_circle_outline), label: const Text('Suspendre')),
@@ -1372,31 +1424,36 @@ class _ShopPanelState extends State<ShopPanel> {
           FutureBuilder<List<Map<String, dynamic>>>(
             future: orders,
             builder: (_, s) {
-              final items = s.data ?? [];
-              if (items.isEmpty) return Padding(padding: EdgeInsets.only(top: 6), child: Text('Aucune commande payée pour le moment.', style: TextStyle(color: C.muted)));
+              final all = s.data ?? [];
+              final items = all.where((o) => orderGroup == OrderGroup.all || groupOf('${o['status']}') == orderGroup).toList();
+              if (all.isEmpty) return Padding(padding: EdgeInsets.only(top: 6), child: Text('Aucune commande payée pour le moment.', style: TextStyle(color: C.muted)));
               return Column(children: [
-                if (items.any((o) => o['status'] == 'CANCELLED' || o['status'] == 'REFUNDED'))
+                OrderGroupBar(orders: all, selected: orderGroup, seller: true, onSelect: (g) => setState(() => orderGroup = g)),
+                if (items.isEmpty) Padding(padding: const EdgeInsets.all(12), child: Text('Aucune commande dans cette catégorie.', style: TextStyle(color: C.muted))),
+                if (all.any((o) => isFinishedStatus('${o['status']}')))
                   Align(
                     alignment: Alignment.centerRight,
                     child: TextButton.icon(
                       onPressed: () async {
                         try {
-                          final n = await Repo.hideCancelledOrders(widget.shop['id'] as String);
-                          if (mounted) toast(context, '$n commande(s) annulée(s) retirée(s) de votre liste.');
+                          final n = await Repo.hideAllFinishedOrders('seller', shopId: widget.shop['id'] as String);
+                          if (mounted) toast(context, '$n commande(s) terminée(s)/annulée(s) retirée(s) de votre liste.');
                           reload();
                         } catch (e) {
                           if (mounted) toast(context, Repo.err(e));
                         }
                       },
                       icon: const Icon(Icons.cleaning_services_outlined),
-                      label: const Text('Nettoyer les commandes annulées'),
+                      label: const Text('Vider l’historique (terminées et annulées)'),
                     ),
                   ),
                 for (final o in items)
                   ListTile(
                     contentPadding: EdgeInsets.zero,
                 trailing: PopupMenuButton<String>(
-                      onSelected: (v) => v == 'details'
+                      onSelected: (v) => v == 'progress'
+                          ? Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => OrderProgressScreen(o['id'].toString(), role: 'seller')))
+                          : v == 'details'
                           ? Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => OrderDetailsScreen(o['id'].toString())))
                           : v == 'contacts'
                           ? showModalBottomSheet<void>(context: context, builder: (_) => SafeArea(child: Padding(padding: const EdgeInsets.all(12), child: ContactsCard(orderId: o['id'].toString()))))
@@ -1406,6 +1463,7 @@ class _ShopPanelState extends State<ShopPanel> {
                         final dm = o['delivery_mode'];
                         return [
                           const PopupMenuItem(value: 'chat', child: Text('Écrire au client')),
+                          const PopupMenuItem(value: 'progress', child: Text('Suivre la progression (carte en direct)')),
                           const PopupMenuItem(value: 'details', child: Text('Ouvrir la commande (adresse, photos, contacts)')),
                           const PopupMenuItem(value: 'contacts', child: Text('Appeler / WhatsApp (client, livreur)')),
                           if (const ['CANCELLED', 'REFUNDED', 'COMPLETED'].contains(st)) const PopupMenuItem(value: 'hide', child: Text('Retirer de ma liste')),
@@ -1975,9 +2033,4 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> with WidgetsB
 }
 
 
-String _fmtMinutes(num m) {
-  final v = m.toInt();
-  if (v < 90) return '$v min';
-  if (v < 60 * 48) return '${(v / 60).toStringAsFixed(v % 60 == 0 ? 0 : 1)} h';
-  return '${(v / 1440).toStringAsFixed(1)} j';
-}
+String _fmtMinutes(num m) => fmtDuration(m);

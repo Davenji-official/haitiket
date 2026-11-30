@@ -1,3 +1,4 @@
+import 'order_groups.dart';
 import 'dark_mode.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -304,13 +305,13 @@ class _ProductDetailState extends State<ProductDetailScreen> {
             final d = o.data;
             if (d == null || bazar) return const SizedBox.shrink();
             final prep = (d['prep_minutes'] as num?)?.toInt();
-            String fmt(int m) => m < 90 ? '$m min' : (m < 60 * 48 ? '${(m / 60).toStringAsFixed(m % 60 == 0 ? 0 : 1)} h' : '${(m / 1440).toStringAsFixed(1)} jours');
+            String fmt(int m) => fmtDuration(m);
             return Padding(
               padding: const EdgeInsets.only(top: 8),
               child: Wrap(spacing: 8, runSpacing: 6, children: [
-                if (d['immediate_ok'] == true)
-                  Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5), decoration: BoxDecoration(color: C.terracotta, borderRadius: BorderRadius.circular(14)), child: const Text('⚡ Commande immédiate possible (~45 min)', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12))),
-                Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5), decoration: BoxDecoration(color: C.mint, borderRadius: BorderRadius.circular(14)), child: Text(prep == null ? 'Commande standard : délai du vendeur' : 'Commande standard : préparation ~${fmt(prep)}', style: TextStyle(color: C.ink, fontWeight: FontWeight.w700, fontSize: 12))),
+                if (d['immediate_ok'] == true && ((d['shops'] as Map?)?['immediate_delivery_enabled'] == true))
+                  Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5), decoration: BoxDecoration(color: C.terracotta, borderRadius: BorderRadius.circular(14)), child: Text('⚡ Immédiat chez ce vendeur : prêt en ~${fmt((((d['shops'] as Map?)?['immediate_prep_minutes'] as num?) ?? 20).toInt())}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12))),
+                Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5), decoration: BoxDecoration(color: C.mint, borderRadius: BorderRadius.circular(14)), child: Text('Commande standard : préparation ~${fmt(prep ?? (((d['shops'] as Map?)?['prep_minutes'] as num?) ?? 30).toInt())}${d['weight_class'] != null && d['weight_class'] != 'light' ? ' · colis ${d['weight_class'] == 'medium' ? 'moyen' : (d['weight_class'] == 'heavy' ? 'lourd' : 'très lourd')}' : ''}', style: TextStyle(color: C.ink, fontWeight: FontWeight.w700, fontSize: 12))),
               ]),
             );
           },

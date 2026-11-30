@@ -1,3 +1,4 @@
+import 'attached_couriers.dart';
 import 'package:flutter/material.dart';
 import '../config.dart';
 import '../data/repo.dart';
@@ -242,6 +243,7 @@ class _ProfileState extends State<ProfileScreen> {
           ),
           const SizedBox(height: 14),
           ImageUploadField(onUrl: (u) => setState(() => avatar = u)),
+          const AttachedCouriersCard(),
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: Icon(Icons.location_on_outlined, color: C.green),

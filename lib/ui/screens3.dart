@@ -7,6 +7,8 @@ import '../config.dart';
 import 'chat_extras.dart';
 import 'contacts_widget.dart';
 import 'order_details.dart';
+import 'order_groups.dart';
+import 'order_progress.dart';
 import 'screens.dart' show NetworkScreen;
 import 'qr_scan.dart';
 import 'tours_widget.dart';
@@ -399,6 +401,7 @@ class _CourierState extends State<CourierScreen> with WidgetsBindingObserver {
 
   Set<String>? _seenJobs;
   final Set<String> declinedJobs = <String>{};
+  String missionTab = 'active'; // active | done | other
 
   Future<Map<String, dynamic>> load() async {
     final app = await Repo.myCourierApplication();
@@ -595,7 +598,7 @@ class _CourierState extends State<CourierScreen> with WidgetsBindingObserver {
                           ]),
                           if (j['distance_km'] != null) Text('À ${j['distance_km']} km de vous', style: TextStyle(color: C.muted)),
                           if (j['items_preview'] != null) Text('${j['items_count']} article(s) : ${j['items_preview']}', maxLines: 2, overflow: TextOverflow.ellipsis),
-                          Text('${deliveryKindLabel(j['delivery_kind'])}${j['promised_minutes'] != null ? ' · ~${j['promised_minutes']} min' : ''}', style: TextStyle(color: C.muted)),
+                          Text('${deliveryKindLabel(j['delivery_kind'])}${j['promised_minutes'] != null ? ' · ~${j['promised_minutes']} min' : ''}${j['weight_class'] != null ? ' · colis ${weightLabel(j['weight_class'])}' : ''}${j['is_attached'] == true ? ' · ★ livreur attitré' : ''}', style: TextStyle(color: j['weight_class'] == 'heavy' || j['weight_class'] == 'very_heavy' ? C.terracotta : C.muted, fontWeight: j['weight_class'] == 'heavy' || j['weight_class'] == 'very_heavy' ? FontWeight.w800 : FontWeight.w400)),
                           Text('Prix de livraison : proposez le vôtre (le client choisit l’offre la plus raisonnable)', style: TextStyle(color: C.green, fontWeight: FontWeight.w800)),
                           const SizedBox(height: 6),
                           Wrap(spacing: 8, runSpacing: 6, children: [
@@ -610,10 +613,27 @@ class _CourierState extends State<CourierScreen> with WidgetsBindingObserver {
                 const SizedBox(height: 20),
                 Text('Mes missions', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: C.ink)),
                 const SizedBox(height: 8),
+                Wrap(spacing: 8, children: [
+                  for (final t in const [('active', 'En cours'), ('done', 'Livrées'), ('other', 'Autres (annulées…)')])
+                    ChoiceChip(
+                      label: Text('${t.$2} (${mine.where((x) => t.$1 == 'active' ? (x['status'] == 'assigned' || x['status'] == 'picked_up') : (t.$1 == 'done' ? x['status'] == 'delivered' : !(x['status'] == 'assigned' || x['status'] == 'picked_up' || x['status'] == 'delivered'))).length})'),
+                      selected: missionTab == t.$1,
+                      onSelected: (_) => setState(() => missionTab = t.$1),
+                    ),
+                  if (mine.any((x) => x['status'] == 'delivered' || x['status'] == 'cancelled'))
+                    TextButton.icon(
+                      onPressed: () => run(() async {
+                        final n = await Repo.hideAllFinishedOrders('courier');
+                        if (mounted) toast(context, '$n mission(s) retirée(s) de votre historique.');
+                      }),
+                      icon: const Icon(Icons.delete_sweep_outlined),
+                      label: const Text('Vider l’historique'),
+                    ),
+                ]),
                 if (mine.isEmpty)
                   Text('Aucune mission acceptée.', style: TextStyle(color: C.muted))
                 else
-                  for (final j in mine)
+                  for (final j in mine.where((x) => missionTab == 'active' ? (x['status'] == 'assigned' || x['status'] == 'picked_up') : (missionTab == 'done' ? x['status'] == 'delivered' : !(x['status'] == 'assigned' || x['status'] == 'picked_up' || x['status'] == 'delivered'))))
                     Card(
                       color: C.card,
                       child: Column(children: [ListTile(
@@ -636,6 +656,16 @@ class _CourierState extends State<CourierScreen> with WidgetsBindingObserver {
                             : null,
                       ),
                       if (j['order_id'] != null) Align(alignment: Alignment.centerLeft, child: TextButton.icon(onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => OrderDetailsScreen('${j['order_id']}'))), icon: const Icon(Icons.receipt_long_outlined), label: const Text('Ouvrir la commande (adresse, photos, contacts)'))),
+                      if (j['order_id'] != null) Align(alignment: Alignment.centerLeft, child: TextButton.icon(onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => OrderProgressScreen('${j['order_id']}', role: 'courier'))), icon: const Icon(Icons.navigation_outlined), label: const Text('Suivi et navigation (dans HAITIKET)'))),
+                      if (j['status'] == 'assigned')
+                        FutureBuilder<Map<String, dynamic>?>(
+                          future: Repo.jobPickupDiagnostic('${j['id']}'),
+                          builder: (_, dg) {
+                            final m = dg.data;
+                            if (m == null) return const SizedBox.shrink();
+                            return Padding(padding: const EdgeInsets.fromLTRB(14, 0, 14, 6), child: Text('${m['ok'] == true ? '✔' : '⏳'} ${m['message']}', style: TextStyle(color: m['ok'] == true ? C.green : C.terracotta, fontWeight: FontWeight.w700, fontSize: 12)));
+                          },
+                        ),
                       if (j['status'] == 'assigned')
                         Align(
                           alignment: Alignment.centerLeft,

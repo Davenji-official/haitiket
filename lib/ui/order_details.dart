@@ -4,6 +4,9 @@ import 'package:url_launcher/url_launcher.dart';
 import '../data/repo.dart';
 import '../theme.dart';
 import 'contacts_widget.dart';
+import 'order_groups.dart';
+import 'nav_screen.dart';
+import 'order_progress.dart';
 import 'screens5.dart';
 import 'widgets.dart';
 
@@ -20,6 +23,8 @@ const kDeliveryKindLabels = <String, String>{
 
 String deliveryKindLabel(Object? k) => kDeliveryKindLabels['$k'] ?? 'Adresse';
 
+String weightLabel(Object? w) => const {'light': 'léger', 'medium': 'moyen', 'heavy': 'lourd', 'very_heavy': 'très lourd'}['$w'] ?? 'léger';
+
 /// Fiche complète d'une commande pour le client, le vendeur et le livreur affecté (le livreur non affecté voit un aperçu).
 class OrderDetailsScreen extends StatefulWidget {
   final String orderId;
@@ -31,9 +36,9 @@ class OrderDetailsScreen extends StatefulWidget {
 class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
   late Future<Map<String, dynamic>> f = Repo.orderFullDetails(widget.orderId);
 
+  // Navigation DANS la plateforme (itinéraire, directions, obstacles) : on ne quitte plus HAITIKET.
   Future<void> openMap(num lat, num lng) async {
-    final ok = await launchUrl(Uri.parse('https://www.google.com/maps/dir/?api=1&destination=$lat,$lng&travelmode=driving'), mode: LaunchMode.externalApplication);
-    if (!ok && mounted) toast(context, "Impossible d'ouvrir la carte.");
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => InAppNavScreen(destLat: lat.toDouble(), destLng: lng.toDouble(), title: 'Itinéraire')));
   }
 
   Widget card(String title, List<Widget> children) => Card(
@@ -95,7 +100,8 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                   card('Commande', [
                     kv('Statut', d['status']),
                     kv('Type', isDelivery ? 'Livraison HAITIKET' : 'Retrait chez le vendeur'),
-                    kv('Type de commande', immediate ? '⚡ IMMÉDIATE — à préparer maintenant, délai estimé ~${d['promised_minutes'] ?? 45} min (objectif indicatif 45 min, sans garantie)' : 'Standard — délai estimé ~${_fmt(d['promised_minutes'] ?? shop['prep_minutes'] ?? 30)} (préparation du vendeur${isDelivery ? ' + livraison' : ''})'),
+                    kv('Type de commande', immediate ? '⚡ IMMÉDIATE — à préparer maintenant, délai estimé ~${d['promised_minutes'] ?? 45} min (indicatif, sans garantie)' : 'Standard — délai estimé ~${_fmt(d['promised_minutes'] ?? shop['prep_minutes'] ?? 30)} (préparation du vendeur${isDelivery ? ' + livraison' : ''})'),
+                    kv('Poids du colis', d['weight_class'] == null ? null : (d['weight_class'] == 'light' ? 'Léger' : (d['weight_class'] == 'medium' ? 'Moyen' : (d['weight_class'] == 'heavy' ? 'LOURD' : 'TRÈS LOURD')))),
                     kv('Articles', money(d['items_minor'] as num, cur)),
                     kv('Livraison', isDelivery ? (_n(d['delivery_minor']) > 0 ? money(d['delivery_minor'] as num, cur) : 'Prix proposé par les livreurs') : null),
                     kv('Total', money(d['total_minor'] as num, cur)),
@@ -113,6 +119,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                       kv('Destinataire', d['recipient']),
                       if (!preview && d['lat'] != null) OutlinedButton.icon(onPressed: () => openMap(d['lat'] as num, d['lng'] as num), icon: const Icon(Icons.navigation_outlined), label: const Text('Itinéraire vers le client')),
                     ]),
+                  if (!preview) OutlinedButton.icon(onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => OrderProgressScreen(widget.orderId, role: 'seller'))), icon: const Icon(Icons.timeline), label: const Text('Suivre la progression en direct')),
                   if (!preview) ContactsCard(orderId: widget.orderId),
                   card('Articles (${items.length})', [
                     if (items.isEmpty) Text('Aucun article.', style: TextStyle(color: C.muted)),
@@ -130,7 +137,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                             ),
                           ),
                         ),
-                        title: Text('${i['qty']}× ${i['name']}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                        title: Text('${i['qty']}× ${i['name']}${i['weight_class'] != null && i['weight_class'] != 'light' ? ' · ${weightLabel(i['weight_class'])}' : ''}', style: const TextStyle(fontWeight: FontWeight.w700)),
                         subtitle: Text('${i['variant'] ?? ''} ${money((i['unit_minor'] as num) * (i['qty'] as num), cur)}'.trim()),
                         trailing: i['video_url'] == null ? null : IconButton(tooltip: 'Voir la vidéo du produit', icon: Icon(Icons.play_circle_fill, color: C.green, size: 32), onPressed: () => launchUrl(Uri.parse('${i['video_url']}'), mode: LaunchMode.externalApplication)),
                       ),
@@ -144,12 +151,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
 
   static num _n(Object? v) => v is num ? v : (num.tryParse('$v') ?? 0);
 
-  static String _fmt(Object? m) {
-    final v = _n(m).toInt();
-    if (v < 90) return '$v min';
-    if (v < 60 * 48) return '${(v / 60).toStringAsFixed(v % 60 == 0 ? 0 : 1)} h';
-    return '${(v / 1440).toStringAsFixed(1)} jours';
-  }
+  static String _fmt(Object? m) => fmtDuration(_n(m));
 }
 
 /// Réglages vendeur : délai de préparation, livraison immédiate et prix fixé par le vendeur pour l'immédiat.
@@ -177,7 +179,10 @@ class _SellerDeliverySettingsCardState extends State<SellerDeliverySettingsCard>
       if (r != null && mounted) {
         setState(() {
           final pm = ((r['prep_minutes'] as num?) ?? 30).toInt();
-          if (pm >= 1440 && pm % 1440 == 0) {
+          if (pm >= 43200 && pm % 43200 == 0) {
+            prepUnit = 'mois';
+            prep.text = '${pm ~/ 43200}';
+          } else if (pm >= 1440 && pm % 1440 == 0) {
             prepUnit = 'j';
             prep.text = '${pm ~/ 1440}';
           } else if (pm >= 60 && pm % 60 == 0) {
@@ -206,9 +211,9 @@ class _SellerDeliverySettingsCardState extends State<SellerDeliverySettingsCard>
 
   Future<void> save() async {
     final pv = double.tryParse(prep.text.trim().replaceAll(',', '.'));
-    final p = pv == null ? null : (pv * (prepUnit == 'j' ? 1440 : (prepUnit == 'h' ? 60 : 1))).round();
+    final p = pv == null ? null : (pv * (prepUnit == 'mois' ? 43200 : (prepUnit == 'j' ? 1440 : (prepUnit == 'h' ? 60 : 1)))).round();
     final ip = int.tryParse(immPrep.text.trim()) ?? 20;
-    if (p == null || p < 1 || p > 14400) return toast(context, 'Délai de préparation standard : de 1 minute à 10 jours.');
+    if (p == null || p < 1 || p > 14400) return toast(context, 'Délai de préparation standard : de 1 minute à 12 mois.');
     if (ip < 5 || ip > 240) return toast(context, 'Préparation immédiate : 5 à 240 minutes.');
     setState(() => busy = true);
     try {
@@ -227,12 +232,12 @@ class _SellerDeliverySettingsCardState extends State<SellerDeliverySettingsCard>
         decoration: BoxDecoration(color: C.mint, borderRadius: BorderRadius.circular(16)),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('Commandes immédiates et standard', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16, color: C.ink)),
-          Text('Standard : prix normal, vous annoncez votre délai (minutes, heures ou jours ; réglable aussi produit par produit). Immédiate : objectif indicatif de 45 min, sans garantie, en retrait comme en livraison ; réservée aux produits que vous marquez « immédiat possible ».', style: TextStyle(color: C.muted, fontSize: 12)),
+          Text('Standard : prix normal, vous annoncez votre délai (minutes, heures ou jours ; réglable aussi produit par produit). Immédiate : prête dès que possible avec votre temps de préparation en immédiat (indicatif, sans garantie), en retrait comme en livraison ; réservée aux produits que vous marquez « immédiat possible ».', style: TextStyle(color: C.muted, fontSize: 12)),
           if (!loaded) const LinearProgressIndicator(),
           Row(children: [
             Expanded(child: Field(prep, 'Délai de préparation standard par défaut', type: const TextInputType.numberWithOptions(decimal: true))),
             const SizedBox(width: 10),
-            DropdownButton<String>(value: prepUnit, items: const [DropdownMenuItem(value: 'min', child: Text('minutes')), DropdownMenuItem(value: 'h', child: Text('heures')), DropdownMenuItem(value: 'j', child: Text('jours'))], onChanged: (v) => setState(() => prepUnit = v ?? 'min')),
+            DropdownButton<String>(value: prepUnit, items: const [DropdownMenuItem(value: 'min', child: Text('minutes')), DropdownMenuItem(value: 'h', child: Text('heures')), DropdownMenuItem(value: 'j', child: Text('jours')), DropdownMenuItem(value: 'mois', child: Text('mois'))], onChanged: (v) => setState(() => prepUnit = v ?? 'min')),
           ]),
           SwitchListTile(contentPadding: EdgeInsets.zero, value: immediate, onChanged: (v) => setState(() => immediate = v), title: const Text('Accepter les commandes immédiates (retrait et livraison)')),
           if (immediate) ...[

@@ -225,10 +225,11 @@ class _NewProductState extends State<NewProductScreen> {
   bool immediateOk = false;
   final prepValue = TextEditingController();
   String prepUnit = 'min';
+  String weightClass = 'light';
   int? get prepMinutes {
     final v = double.tryParse(prepValue.text.trim().replaceAll(',', '.'));
     if (v == null || v <= 0) return null;
-    return (v * (prepUnit == 'j' ? 1440 : (prepUnit == 'h' ? 60 : 1))).round();
+    return (v * (prepUnit == 'mois' ? 43200 : (prepUnit == 'j' ? 1440 : (prepUnit == 'h' ? 60 : 1)))).round();
   }
 
   late final Future<double?> bazarFee = Repo.quoteWalletFeeUsd('bazar_listing');
@@ -259,9 +260,9 @@ class _NewProductState extends State<NewProductScreen> {
       final id = await Repo.addProduct(widget.shopId, name.text.trim(), (p * 100).round(), st, cover, !widget.bazar,
           description: desc.text, categoryId: cat?['id'] as String?, source: widget.bazar ? 'bazar' : 'marketplace', attributes: attrs, unitLabel: unit, audience: audiences.length == 1 ? audiences.first : null, audiences: audiences.toList()..sort(), currency: currency);
       if (media.isNotEmpty) await Repo.addProductMedia(id, media);
-      if (!widget.bazar && (immediateOk || prepMinutes != null)) {
+      if (!widget.bazar) {
         try {
-          await Repo.sellerSetProductOrderOptions(id, immediateOk, prepMinutes);
+          await Repo.sellerSetProductOptions(id, immediateOk, prepMinutes, weightClass);
         } catch (_) {
           if (mounted) toast(context, 'Produit créé, mais les options de commande immédiate/préparation n’ont pas pu être enregistrées (migration SQL 0072 ?).');
         }
@@ -364,15 +365,26 @@ class _NewProductState extends State<NewProductScreen> {
               contentPadding: EdgeInsets.zero,
               value: immediateOk,
               onChanged: (v) => setState(() => immediateOk = v),
-              title: const Text('Commande immédiate possible (prête en ~45 min)'),
+              title: const Text('Commande immédiate possible'),
               subtitle: const Text('Activez seulement si ce produit est disponible tout de suite chez vous. La boutique doit aussi accepter l’immédiat (Espace vendeur).'),
             ),
             Row(children: [
               Expanded(child: Field(prepValue, 'Délai de préparation standard (vide = réglage de la boutique)', type: const TextInputType.numberWithOptions(decimal: true))),
               const SizedBox(width: 10),
-              DropdownButton<String>(value: prepUnit, items: const [DropdownMenuItem(value: 'min', child: Text('minutes')), DropdownMenuItem(value: 'h', child: Text('heures')), DropdownMenuItem(value: 'j', child: Text('jours'))], onChanged: (v) => setState(() => prepUnit = v ?? 'min')),
+              DropdownButton<String>(value: prepUnit, items: const [DropdownMenuItem(value: 'min', child: Text('minutes')), DropdownMenuItem(value: 'h', child: Text('heures')), DropdownMenuItem(value: 'j', child: Text('jours')), DropdownMenuItem(value: 'mois', child: Text('mois'))], onChanged: (v) => setState(() => prepUnit = v ?? 'min')),
             ]),
-          ], hint: 'Commande standard : le client voit votre délai (ex. 2 jours pour un produit fabriqué sur commande). Commande immédiate : objectif indicatif de 45 min, sans garantie.'),
+            DropdownButtonFormField<String>(
+              value: weightClass,
+              decoration: const InputDecoration(labelText: 'Poids du colis (pour le livreur et le client)'),
+              items: const [
+                DropdownMenuItem(value: 'light', child: Text('Léger (tient dans un sac)')),
+                DropdownMenuItem(value: 'medium', child: Text('Moyen (à deux mains)')),
+                DropdownMenuItem(value: 'heavy', child: Text('Lourd (transport adapté)')),
+                DropdownMenuItem(value: 'very_heavy', child: Text('Très lourd (véhicule / aide à la manutention)')),
+              ],
+              onChanged: (v) => setState(() => weightClass = v ?? 'light'),
+            ),
+          ], hint: 'Commande standard : le client voit votre délai (ex. 2 jours pour un produit fabriqué sur commande). Commande immédiate : prête dès que possible (votre temps de préparation en immédiat est réglé dans l’Espace vendeur).'),
         if (widget.bazar)
           section('État et lieu', Icons.place_outlined, [
             if (!hasCondition) ...[

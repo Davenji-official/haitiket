@@ -59,9 +59,9 @@ Future<String?> askText(BuildContext c, String title, {String hint = '', bool ob
   );
 }
 
-Future<void> showPin(BuildContext context, String orderId, String label) async {
+Future<void> showPin(BuildContext context, String orderId, String label, {String role = 'customer'}) async {
   try {
-    final pin = await Repo.getOrderPin(orderId);
+    final pin = await Repo.orderPinAs(orderId, role);
     if (!context.mounted) return;
     showDialog<void>(
       context: context,
@@ -168,6 +168,31 @@ class _NotificationsState extends State<NotificationsScreen> {
   @override
   Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(18), children: [
         MascotHeader(mascot: Mascot.notifications, title: tr('Notifications'), subtitle: 'Commandes, messages et missions en un coup d\'œil.'),
+        if (currentUser() != null)
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              onPressed: () async {
+                final ok = await showDialog<bool>(
+                  context: context,
+                  builder: (d) => AlertDialog(
+                    title: const Text('Tout effacer ?'),
+                    content: const Text('Toutes vos notifications seront supprimées définitivement.'),
+                    actions: [TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Annuler')), FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Effacer'))],
+                  ),
+                );
+                if (ok != true) return;
+                try {
+                  await Repo.clearMyNotifications();
+                  if (mounted) reload();
+                } catch (e) {
+                  if (mounted) toast(context, Repo.err(e));
+                }
+              },
+              icon: const Icon(Icons.delete_sweep_outlined),
+              label: const Text('Tout effacer'),
+            ),
+          ),
         if (currentUser() == null)
           const EmptyState(title: 'Connexion requise', text: 'Connectez-vous pour voir vos notifications.')
         else
