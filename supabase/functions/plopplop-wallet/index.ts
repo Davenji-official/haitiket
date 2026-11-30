@@ -291,7 +291,9 @@ Deno.serve(async (req: Request) => {
         return response(
           {
             error:
-              `Plop Plop a refusé ou n'a pas confirmé la création du paiement${providerData.message ? ` : ${String(providerData.message).slice(0, 160)}` : ` (code ${providerResult.status})`}. Si votre téléphone a reçu une demande, ne la validez pas et réessayez dans une minute ; sinon contactez le support avec la référence ci-dessous.`,
+              /insufficient|insuffisant/i.test(String(providerData.message ?? ""))
+                ? "Le solde MonCash/NatCash du numéro utilisé est insuffisant pour ce montant (frais de l'opérateur inclus). Rechargez ce compte mobile ou utilisez un autre numéro, puis réessayez."
+                : `Plop Plop a refusé ou n'a pas confirmé la création du paiement${providerData.message ? ` : ${String(providerData.message).slice(0, 160)}` : ` (code ${providerResult.status})`}. Si votre téléphone a reçu une demande, ne la validez pas et réessayez dans une minute ; sinon contactez le support avec la référence ci-dessous.`,
             reference,
             status: "review",
           },
