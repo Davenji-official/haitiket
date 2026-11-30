@@ -796,7 +796,13 @@ class Repo {
   static Future<void> deleteNotification(String id) async {
     final u = currentUser();
     if (u == null) throw StateError('Connexion requise.');
-    await _c.from('notifications').delete().eq('id', id).eq('user_id', u.id);
+    try {
+      final n = await _c.rpc('delete_my_notifications', params: {'p_ids': [id]});
+      if (n is num && n == 0) throw StateError('Notification déjà supprimée.');
+    } on PostgrestException catch (e) {
+      if (!_missing(e, 'delete_my_notifications')) rethrow;
+      await _c.from('notifications').delete().eq('id', id).eq('user_id', u.id);
+    }
   }
 
   static Future<List<Map<String, dynamic>>> shopOrders(String shopId) async {
@@ -812,7 +818,7 @@ class Repo {
   }
 
   /// Retire les réservations non payées, celles annulées avant paiement et celles que j'ai retirées de ma liste.
-  static Future<List<Map<String, dynamic>>> _onlyRealOrders(List<Map<String, dynamic>> all) async {
+  static Future<List<Map<String, dynamic>>> _onlyRealOrders(List<Map<String, dynamic>> all, {bool keepUnpaid = false}) async {
     if (all.isEmpty) return all;
     var unpaidCancelled = <String>{};
     try {
@@ -820,7 +826,15 @@ class Repo {
       unpaidCancelled = {for (final e in List<Map<String, dynamic>>.from(ev)) '${e['order_id']}'};
     } catch (_) {}
     final hidden = await hiddenOrderIds();
-    return [for (final o in all) if (o['status'] != 'PENDING_PAYMENT' && !unpaidCancelled.contains('${o['id']}') && !hidden.contains('${o['id']}')) o];
+    bool stillReserved(Map<String, dynamic> o) {
+      final r = DateTime.tryParse('${o['reserved_until'] ?? ''}');
+      return r == null || r.isAfter(DateTime.now());
+    }
+    // Les commandes créées mais pas encore payées restent visibles (catégorie « À payer ») tant que leur réservation de stock est active.
+    return [
+      for (final o in all)
+        if (!unpaidCancelled.contains('${o['id']}') && !hidden.contains('${o['id']}') && (o['status'] != 'PENDING_PAYMENT' || (keepUnpaid && stillReserved(o)))) o
+    ];
   }
 
   static Future<Set<String>> hiddenOrderIds() async {
@@ -892,7 +906,7 @@ class Repo {
     final u = currentUser();
     if (u == null) return [];
     final rows = await _c.from('orders').select('id,status,delivery_due_at,total_minor,items_minor,delivery_minor,currency,delivery_mode,reserved_until,created_at,shops(name),order_items(name,qty,unit_minor,variant_label)').eq('customer_id', u.id).order('created_at', ascending: false).limit(50);
-    return _onlyRealOrders(List<Map<String, dynamic>>.from(rows));
+    return _onlyRealOrders(List<Map<String, dynamic>>.from(rows), keepUnpaid: true);
   }
 
   static Future<List<Map<String, dynamic>>> createOrders(List<CartLine> lines, String mode, String address, [String? coupon]) async {
@@ -1183,6 +1197,82 @@ class Repo {
     await _c.rpc('set_courier_available', params: {'p_available': v});
   }
 
+
+  // ---------------- V83 : codes par rôle, historique, notifications, transferts, livreurs attitrés, obstacles ----------------
+  static Future<String?> orderPinAs(String orderId, String role) async {
+    try {
+      final r = await _c.rpc('get_order_pin_v83', params: {'p_order': orderId, 'p_as': role});
+      return r?.toString();
+    } on PostgrestException catch (e) {
+      if (!_missing(e, 'get_order_pin_v83')) rethrow;
+      final r = await _c.rpc('get_order_pin', params: {'p_order': orderId});
+      return r?.toString();
+    }
+  }
+
+  static Future<Map<String, dynamic>?> jobPickupDiagnostic(String jobId) async {
+    try {
+      return Map<String, dynamic>.from(await _c.rpc('job_pickup_diagnostic', params: {'p_job': jobId}) as Map);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> hideOrderV83(String orderId) async {
+    try {
+      await _c.rpc('hide_order_v83', params: {'p_order': orderId});
+    } on PostgrestException catch (e) {
+      if (!_missing(e, 'hide_order_v83')) rethrow;
+      await _c.rpc('hide_order_v71', params: {'p_order': orderId});
+    }
+  }
+
+  static Future<int> hideAllFinishedOrders(String role, {String? shopId}) async {
+    final r = await _c.rpc('hide_all_finished_orders_v83', params: {'p_role': role, 'p_shop': shopId});
+    return (r as num?)?.toInt() ?? 0;
+  }
+
+  static Future<void> clearMyNotifications() async => _c.rpc('clear_my_notifications');
+
+  static Future<Map<String, dynamic>> findWalletRecipient(String query) async =>
+      Map<String, dynamic>.from(await _c.rpc('find_wallet_recipient', params: {'p_query': query}) as Map);
+
+  static Future<Map<String, dynamic>> walletTransfer(String toUser, String currency, int amountMinor, String requestId, {String? note}) async =>
+      Map<String, dynamic>.from(await _c.rpc('wallet_transfer', params: {'p_to': toUser, 'p_currency': currency, 'p_amount_minor': amountMinor, 'p_request': requestId, 'p_note': note}) as Map);
+
+  static Future<Map<String, dynamic>> searchCourier(String query) async =>
+      Map<String, dynamic>.from(await _c.rpc('search_courier', params: {'p_query': query}) as Map);
+  static Future<void> attachCourier(String courierId, {String? shopId}) async => _c.rpc('attach_courier', params: {'p_courier': courierId, 'p_shop': shopId});
+  static Future<void> detachCourier(String courierId, {String? shopId}) async => _c.rpc('detach_courier', params: {'p_courier': courierId, 'p_shop': shopId});
+  static Future<List<Map<String, dynamic>>> attachedCouriers({String? shopId}) async {
+    final r = await _c.rpc('list_attached_couriers', params: {'p_shop': shopId});
+    return List<Map<String, dynamic>>.from((r as List).map((e) => Map<String, dynamic>.from(e as Map)));
+  }
+
+  static Future<void> sellerSetCourierMode(String shopId, String mode) async => _c.rpc('seller_set_courier_mode', params: {'p_shop': shopId, 'p_mode': mode});
+
+  static Future<void> sellerSetProductOptions(String productId, bool immediateOk, int? prepMinutes, String weightClass) async {
+    try {
+      await _c.rpc('seller_set_product_options_v83', params: {'p_product': productId, 'p_immediate_ok': immediateOk, 'p_prep_minutes': prepMinutes, 'p_weight': weightClass});
+    } on PostgrestException catch (e) {
+      if (!_missing(e, 'seller_set_product_options_v83')) rethrow;
+      await _c.rpc('seller_set_product_order_options', params: {'p_product': productId, 'p_immediate_ok': immediateOk, 'p_prep_minutes': prepMinutes});
+    }
+  }
+
+  static Future<List<Map<String, dynamic>>> roadHazards(double lat, double lng, {double radiusKm = 15}) async {
+    try {
+      final r = await _c.rpc('list_road_hazards', params: {'p_lat': lat, 'p_lng': lng, 'p_radius_km': radiusKm});
+      return List<Map<String, dynamic>>.from((r as List).map((e) => Map<String, dynamic>.from(e as Map)));
+    } catch (_) {
+      return [];
+    }
+  }
+
+  static Future<void> reportRoadHazard(double lat, double lng, String kind, {String? note}) async =>
+      _c.rpc('report_road_hazard', params: {'p_lat': lat, 'p_lng': lng, 'p_kind': kind, 'p_note': note});
+  static Future<void> voteRoadHazard(String id, String vote) async => _c.rpc('vote_road_hazard', params: {'p_id': id, 'p_vote': vote});
+
   static bool _missing(PostgrestException e, String fn) => e.code == 'PGRST202' || e.message.contains(fn);
 
   static Future<List<Map<String, dynamic>>> openJobs() async {
@@ -1263,7 +1353,7 @@ class Repo {
 
   static Future<Map<String, dynamic>?> productOrderOptions(String productId) async {
     try {
-      return await _c.from('products').select('immediate_ok,prep_minutes').eq('id', productId).maybeSingle();
+      return await _c.from('products').select('immediate_ok,prep_minutes,weight_class,shops(immediate_prep_minutes,immediate_delivery_enabled,prep_minutes)').eq('id', productId).maybeSingle();
     } catch (_) {
       return null;
     }
