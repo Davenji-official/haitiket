@@ -112,3 +112,17 @@ L'écran existait (Accueil → bouton Guides) mais ouvrait des PDF sur `github.c
 * Conversion HTG <-> USD entre portefeuilles au taux de l'administration (usd_htg_convert_rate, frais optionnels) ; taux USD propre à chaque boutique (paiement en gourdes d'une commande en USD, conversion tracée).
 * Boutique : rayons par catégorie ; badge « OFFICIELLE » sur la carte.
 * Plop Plop : vérification des recharges limitée (45 min, 3 max, toutes les 30 s) pour ne pas saturer le fournisseur.
+
+## V83
+* CORRECTIF CRITIQUE : le prix de livraison choisi fait désormais partie du paiement de la commande (écriture ORDER ajustée, historique conservé). Avant, la collecte était bloquée (« paiement vérifié introuvable ») dès qu'un livreur était choisi ; remboursements et litiges comparaient aussi ce montant.
+* La mission s'ouvre quand le colis est PRÊT ; pré-alerte « immédiat » dès le paiement.
+* Livreur qui abandonne : mission revisible, nouvelle proposition possible. Codes par rôle (vendeur = collecte, client = remise). Diagnostic de collecte pour le livreur.
+* Catégories (À payer, Payées/Nouvelles, En préparation, Prêtes, En livraison, Terminées, Annulées) pour clients, vendeurs et missions du livreur ; historique videable ; commandes non payées encore réservées visibles dans « À payer ».
+* Notifications : suppression réelle + « Tout effacer ».
+* Suivi de progression pour client, vendeur et livreur ; navigation DANS la plateforme (itinéraire, directions, obstacles signalés par les utilisateurs et évités quand une alternative existe).
+* Transfert d'argent entre utilisateurs ; livreurs attitrés (boutique et utilisateur) ; poids des colis ; délais standard jusqu'à 12 mois ; estimation du vendeur affichée sur la fiche produit.
+
+## V84 — Mapbox partout
+* `lib/mapbox.dart` : fonds de carte (clair, sombre, satellite, navigation), itinéraires avec trafic en temps réel, tracé coloré selon la circulation, obstacles passés en exclusion, géocodage (recherche d'adresses et adresse d'un point), attribution.
+* Appliqué à : carte boutiques/Bazar, sélecteur de destination (recherche d'adresse), suivi de commande (livreur → client avec trafic et durée), navigation intégrée, carte live admin (satellite), position de la boutique et de la boutique officielle (choix sur carte).
+* Secret GitHub facultatif `MAPBOX_TOKEN` (le jeton public est aussi dans le code) ; voir docs/MAPBOX.md.
