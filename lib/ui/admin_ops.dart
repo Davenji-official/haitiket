@@ -1,3 +1,4 @@
+import '../mapbox.dart';
 import 'dark_mode.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -30,7 +31,6 @@ num _num(Object? v) => v is num ? v : (num.tryParse('$v') ?? 0);
 // ---------------------------------------------------------------------------
 // Carte LIVE : livreurs, missions ouvertes, livraisons en cours, boutiques, centres (actualisée toutes les 10 s)
 // ---------------------------------------------------------------------------
-const _tileUrl = String.fromEnvironment('MAP_TILE_URL', defaultValue: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png');
 
 class AdminLiveMapPage extends StatefulWidget {
   const AdminLiveMapPage({super.key});
@@ -44,6 +44,7 @@ class _AdminLiveMapPageState extends State<AdminLiveMapPage> {
   Timer? timer;
   DateTime? updated;
   bool showShops = true;
+  String mapStyle = 'streets';
 
   @override
   void initState() {
@@ -108,6 +109,7 @@ class _AdminLiveMapPageState extends State<AdminLiveMapPage> {
           Text('${couriers.length} livreurs · ${jobs.length} missions ouvertes · ${deliveries.length} livraisons en cours', style: TextStyle(color: C.muted)),
           Text(updated == null ? 'chargement…' : 'mis à jour ${_d(updated!.toIso8601String())}', style: TextStyle(color: C.muted, fontSize: 12)),
           FilterChip(label: const Text('Boutiques'), selected: showShops, onSelected: (v) => setState(() => showShops = v)),
+          FilterChip(label: const Text('Satellite'), selected: mapStyle == 'satellite', onSelected: (v) => setState(() => mapStyle = v ? 'satellite' : 'streets')),
           IconButton(onPressed: load, icon: const Icon(Icons.refresh)),
         ]),
       ),
@@ -132,7 +134,8 @@ class _AdminLiveMapPageState extends State<AdminLiveMapPage> {
           child: FlutterMap(
             options: const MapOptions(initialCenter: LatLng(18.5392, -72.3364), initialZoom: 11, minZoom: 3, maxZoom: 18),
             children: [
-              TileLayer(tileBuilder: darkTileBuilder, urlTemplate: _tileUrl, userAgentPackageName: 'com.haitiket.haitiket'),
+              Mapbox.tiles(style: mapStyle),
+            Mapbox.attribution(),
               MarkerLayer(markers: markers),
             ],
           ),

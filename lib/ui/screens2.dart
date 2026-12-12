@@ -1,3 +1,4 @@
+import '../mapbox.dart';
 import 'attached_couriers.dart';
 import 'order_progress.dart';
 import 'order_groups.dart';
@@ -438,7 +439,9 @@ class _CheckoutState extends State<CheckoutScreen> {
                   deliveryLat = selected.lat;
                   deliveryLng = selected.lng;
                   deliveryAccuracyM = null;
-                  address.text = address.text.trim().isEmpty
+                  address.text = (selected.label != null && selected.label!.isNotEmpty)
+                      ? '${selected.label} — point GPS (${selected.lat.toStringAsFixed(6)}, ${selected.lng.toStringAsFixed(6)})'
+                      : address.text.trim().isEmpty
                       ? 'Point GPS choisi sur la carte (${selected.lat.toStringAsFixed(6)}, ${selected.lng.toStringAsFixed(6)})'
                       : '${address.text.trim()} — point GPS (${selected.lat.toStringAsFixed(6)}, ${selected.lng.toStringAsFixed(6)})';
                   coordinateAddressSnapshot = address.text;
@@ -479,7 +482,8 @@ class _CheckoutState extends State<CheckoutScreen> {
 class DestinationPoint {
   final double lat;
   final double lng;
-  const DestinationPoint(this.lat, this.lng);
+  final String? label;
+  const DestinationPoint(this.lat, this.lng, [this.label]);
 }
 
 /// Carte de sélection de destination. L'utilisateur place le repère en touchant la carte.
@@ -499,6 +503,40 @@ class _DestinationMapPickerState extends State<DestinationMapPicker> {
       ? LatLng(widget.initialLat!, widget.initialLng!)
       : haitiCenter;
   bool touched = false;
+  final mc = MapController();
+  final search = TextEditingController();
+  List<MapboxPlace> results = [];
+  String? label;
+  Timer? deb;
+
+  @override
+  void dispose() {
+    deb?.cancel();
+    search.dispose();
+    super.dispose();
+  }
+
+  void onSearch(String q) {
+    deb?.cancel();
+    deb = Timer(const Duration(milliseconds: 350), () async {
+      final r = await Mapbox.search(q, near: selected);
+      if (mounted) setState(() => results = r);
+    });
+  }
+
+  Future<void> pick(LatLng p, {String? text, bool move = true}) async {
+    setState(() {
+      selected = p;
+      touched = true;
+      results = [];
+      if (text != null) label = text;
+    });
+    if (move) mc.move(p, 17);
+    if (text == null) {
+      final l = await Mapbox.reverse(p);
+      if (mounted) setState(() => label = l);
+    }
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -508,18 +546,36 @@ class _DestinationMapPickerState extends State<DestinationMapPicker> {
             padding: EdgeInsets.all(12),
             child: Text('Touchez la carte à l’endroit exact où le colis doit être remis : domicile, école, université, travail, chez un proche ou autre lieu.', style: TextStyle(height: 1.4)),
           ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: TextField(
+              controller: search,
+              onChanged: onSearch,
+              decoration: InputDecoration(
+                prefixIcon: const Icon(Icons.search),
+                hintText: 'Rechercher une adresse, un quartier, une école…',
+                suffixIcon: search.text.isEmpty ? null : IconButton(icon: const Icon(Icons.close), onPressed: () => setState(() { search.clear(); results = []; })),
+              ),
+            ),
+          ),
+          if (results.isNotEmpty)
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 220),
+              child: ListView(shrinkWrap: true, children: [
+                for (final r in results) ListTile(dense: true, leading: Icon(Icons.place_outlined, color: C.terracotta), title: Text(r.name, style: const TextStyle(fontWeight: FontWeight.w700)), subtitle: Text(r.full, maxLines: 1, overflow: TextOverflow.ellipsis), onTap: () => pick(r.point, text: r.full)),
+              ]),
+            ),
           Expanded(
             child: FlutterMap(
+              mapController: mc,
               options: MapOptions(
                 initialCenter: selected,
                 initialZoom: widget.initialLat != null ? 16 : 8,
-                onTap: (_, point) => setState(() { selected = point; touched = true; }),
+                onTap: (_, point) => pick(point, move: false),
               ),
               children: [
-                TileLayer(tileBuilder: darkTileBuilder, 
-                  urlTemplate: const String.fromEnvironment('MAP_TILE_URL', defaultValue: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'),
-                  userAgentPackageName: 'com.haitiket.app',
-                ),
+                Mapbox.tiles(style: 'streets'),
+                Mapbox.attribution(),
                 MarkerLayer(markers: [
                   Marker(
                     point: selected,
@@ -531,7 +587,6 @@ class _DestinationMapPickerState extends State<DestinationMapPicker> {
                     ]),
                   ),
                 ]),
-                RichAttributionWidget(attributions: [TextSourceAttribution('© OpenStreetMap contributors')]),
               ],
             ),
           ),
@@ -539,10 +594,11 @@ class _DestinationMapPickerState extends State<DestinationMapPicker> {
             child: Padding(
               padding: const EdgeInsets.all(14),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Text('Latitude : ${selected.latitude.toStringAsFixed(6)}  ·  Longitude : ${selected.longitude.toStringAsFixed(6)}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                if (label != null && label!.isNotEmpty) Text(label!, style: TextStyle(fontWeight: FontWeight.w800, color: C.ink)),
+                Text('Latitude : ${selected.latitude.toStringAsFixed(6)}  ·  Longitude : ${selected.longitude.toStringAsFixed(6)}', style: TextStyle(color: C.muted, fontSize: 12)),
                 const SizedBox(height: 8),
                 FilledButton.icon(
-                  onPressed: () => Navigator.of(context).pop(DestinationPoint(selected.latitude, selected.longitude)),
+                  onPressed: () => Navigator.of(context).pop(DestinationPoint(selected.latitude, selected.longitude, label)),
                   icon: const Icon(Icons.check_circle_outline),
                   label: Text(touched || (widget.initialLat != null && widget.initialLng != null) ? 'Confirmer ce point' : 'Utiliser le centre affiché'),
                 ),
@@ -1316,7 +1372,7 @@ class _ShopPanelState extends State<ShopPanel> {
           if (active)
             Padding(
               padding: const EdgeInsets.only(top: 8),
-              child: OutlinedButton.icon(
+              child: Wrap(spacing: 8, runSpacing: 6, children: [OutlinedButton.icon(
                 onPressed: () async {
                   final pos = await myPosition(context);
                   if (pos == null) return;
@@ -1330,6 +1386,21 @@ class _ShopPanelState extends State<ShopPanel> {
                 icon: const Icon(Icons.my_location),
                 label: const Text('Partager la position de ma boutique'),
               ),
+              OutlinedButton.icon(
+                onPressed: () async {
+                  final r = await Navigator.of(context).push<DestinationPoint>(MaterialPageRoute(builder: (_) => const DestinationMapPicker()));
+                  if (r == null) return;
+                  try {
+                    await Repo.setShopLocation(widget.shop['id'] as String, r.lat, r.lng);
+                    if (mounted) toast(context, 'Position de la boutique enregistrée.');
+                  } catch (e) {
+                    if (mounted) toast(context, Repo.err(e));
+                  }
+                },
+                icon: const Icon(Icons.map_outlined),
+                label: const Text('Choisir sur la carte (recherche d’adresse)'),
+              ),
+            ]),
             ),
           if (active) ...[
             const SizedBox(height: 16),
@@ -2004,10 +2075,8 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> with WidgetsB
               mapController: _mapController,
               options: const MapOptions(initialCenter: _haitiCenter, initialZoom: 8),
               children: [
-                TileLayer(tileBuilder: darkTileBuilder, 
-                  urlTemplate: const String.fromEnvironment('MAP_TILE_URL', defaultValue: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'),
-                  userAgentPackageName: 'com.haitiket.app',
-                ),
+                Mapbox.tiles(style: 'streets'),
+                Mapbox.attribution(),
                 if (_hasPosition || _hasDestination)
                   MarkerLayer(markers: [
                     if (_hasPosition) Marker(

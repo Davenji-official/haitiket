@@ -1,3 +1,4 @@
+import '../mapbox.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
@@ -5,7 +6,6 @@ import 'package:latlong2/latlong.dart';
 import '../data/repo.dart';
 import '../theme.dart';
 import 'contacts_widget.dart';
-import 'dark_mode.dart';
 import 'nav_screen.dart';
 import 'order_details.dart';
 import 'order_groups.dart';
@@ -25,6 +25,9 @@ class OrderProgressScreen extends StatefulWidget {
 class _OrderProgressScreenState extends State<OrderProgressScreen> {
   Map<String, dynamic>? d;
   Map<String, dynamic>? courier;
+  List<Polyline> traffic = [];
+  int? etaMin;
+  double? etaKm;
   String? error;
   Timer? timer;
 
@@ -50,7 +53,21 @@ class _OrderProgressScreenState extends State<OrderProgressScreen> {
           loc = await Repo.activeCourierLocation(widget.orderId);
         } catch (_) {}
       }
-      if (mounted) setState(() { d = r; courier = loc; error = null; });
+      var lines = <Polyline>[];
+      int? eta;
+      double? km;
+      final cl = loc?['lat'] ?? loc?['latitude'];
+      final cg = loc?['lng'] ?? loc?['longitude'];
+      if (loc != null && cl != null && cg != null && r['lat'] != null) {
+        try {
+          // Trajet restant du livreur jusqu'au client, avec trafic en temps réel (Mapbox)
+          final rts = await Mapbox.routes(LatLng((cl as num).toDouble(), (cg as num).toDouble()), LatLng((r['lat'] as num).toDouble(), (r['lng'] as num).toDouble()));
+          lines = Mapbox.trafficLines(rts.first, width: 6);
+          eta = ((rts.first['duration'] as num) / 60).round();
+          km = (rts.first['distance'] as num) / 1000;
+        } catch (_) {}
+      }
+      if (mounted) setState(() { d = r; courier = loc; traffic = lines; etaMin = eta; etaKm = km; error = null; });
     } catch (e) {
       if (mounted) setState(() => error = Repo.err(e));
     }
@@ -97,7 +114,8 @@ class _OrderProgressScreenState extends State<OrderProgressScreen> {
                       child: FlutterMap(
                         options: MapOptions(initialCenter: center, initialZoom: 13),
                         children: [
-                          TileLayer(tileBuilder: darkTileBuilder, urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', userAgentPackageName: 'com.haitiket.haitiket'),
+                          Mapbox.tiles(style: 'streets'),
+            Mapbox.attribution(),
                           MarkerLayer(markers: [
                             if (shopPt != null) Marker(point: shopPt, width: 40, height: 40, child: Icon(Icons.storefront, color: C.terracotta, size: 34)),
                             if (destPt != null) Marker(point: destPt, width: 40, height: 40, child: const Icon(Icons.location_on, color: Color(0xFFE53935), size: 40)),
@@ -116,6 +134,7 @@ class _OrderProgressScreenState extends State<OrderProgressScreen> {
                       if (widget.role != 'courier' && destPt != null) OutlinedButton.icon(onPressed: () => nav(destPt.latitude, destPt.longitude, 'Destination'), icon: const Icon(Icons.map_outlined), label: const Text('Voir l’itinéraire')),
                     ]),
                   ),
+                if (etaMin != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text('🛵 Livreur à ~$etaMin min · ${(etaKm ?? 0).toStringAsFixed(1)} km (trafic en temps réel)', style: TextStyle(fontWeight: FontWeight.w900, color: C.green, fontSize: 15))),
                 if (delivery && courier == null && widget.role != 'courier') Padding(padding: const EdgeInsets.only(top: 6), child: Text('La position du livreur apparaît dès qu’il est en route.', style: TextStyle(color: C.muted, fontSize: 12))),
                 ContactsCard(orderId: widget.orderId),
                 OutlinedButton.icon(onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => OrderDetailsScreen(widget.orderId))), icon: const Icon(Icons.receipt_long_outlined), label: const Text('Détails de la commande')),

@@ -1,3 +1,4 @@
+import '../mapbox.dart';
 import 'dark_mode.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -17,8 +18,6 @@ import 'widgets.dart';
 
 // Fond de carte : OpenStreetMap par défaut. Pour un usage commercial intensif, remplacez-le par un fournisseur
 // (MapTiler, Stadia…) en ajoutant --dart-define=MAP_TILE_URL=... dans le workflow.
-const _routeBase = String.fromEnvironment('ROUTE_BASE_URL', defaultValue: 'https://router.project-osrm.org');
-const _tileUrl = String.fromEnvironment('MAP_TILE_URL', defaultValue: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png');
 
 /// Mémoire des boutiques géolocalisées : la carte s'ouvre instantanément avec les données déjà chargées.
 class ShopGeoCache {
@@ -142,6 +141,7 @@ class _MapState extends State<MapScreen> with TickerProviderStateMixin {
   int stepIdx = 1;
   Map<String, dynamic>? routeInfo;
   bool follow = false, arrived = false;
+  String mapStyle = 'streets'; // streets | satellite
   String mode = 'moto'; // walk | moto | car (estimation du temps)
   DateTime? lastReroute;
   double remainKm = 0;
@@ -234,6 +234,7 @@ class _MapState extends State<MapScreen> with TickerProviderStateMixin {
       selectedId = s['id'] as String;
       route = [];
       steps = [];
+      routeTraffic = [];
       routeInfo = null;
     });
     final i = visible.indexWhere((x) => x['id'] == s['id']);
@@ -310,6 +311,7 @@ class _MapState extends State<MapScreen> with TickerProviderStateMixin {
 
   String stepText(Map<String, dynamic> st) {
     final man = Map<String, dynamic>.from(st['maneuver'] as Map);
+    if (man['instruction'] is String && (man['instruction'] as String).isNotEmpty) return man['instruction'] as String;
     final type = '${man['type']}';
     final mod = '${man['modifier'] ?? ''}';
     final name = '${st['name'] ?? ''}'.trim();
@@ -401,16 +403,15 @@ class _MapState extends State<MapScreen> with TickerProviderStateMixin {
     final start = LatLng(me!.latitude, me!.longitude);
     setState(() => routing = true);
     try {
-      final url = '$_routeBase/route/v1/driving/${start.longitude},${start.latitude};${dest.longitude},${dest.latitude}?overview=full&geometries=geojson&steps=true';
-      final r = await http.get(Uri.parse(url)).timeout(const Duration(seconds: 9));
-      final d = jsonDecode(r.body) as Map<String, dynamic>;
-      final rt = (d['routes'] as List).first as Map<String, dynamic>;
-      final pts = [for (final c in (rt['geometry']['coordinates'] as List)) LatLng((c[1] as num).toDouble(), (c[0] as num).toDouble())];
-      final legs = (rt['legs'] as List?) ?? const [];
-      final st = legs.isEmpty ? <Map<String, dynamic>>[] : [for (final x in (legs.first['steps'] as List)) Map<String, dynamic>.from(x as Map)];
+      // Mapbox « driving-traffic » : durée tenant compte du trafic en temps réel
+      final rts = await Mapbox.routes(start, dest);
+      final rt = rts.first;
+      final pts = Mapbox.points(rt);
+      final st = Mapbox.steps(rt);
       if (!mounted) return;
       setState(() {
         route = pts;
+        routeTraffic = Mapbox.trafficLines(rt);
         steps = st;
         stepIdx = st.length > 1 ? 1 : 0;
         routeDotted = false;
@@ -441,8 +442,11 @@ class _MapState extends State<MapScreen> with TickerProviderStateMixin {
 
   /// Construit les lignes de l'itinéraire sans utiliser le paramètre
   /// `isDotted`, qui n'existe pas dans flutter_map 7.0.2.
+  List<Polyline> routeTraffic = [];
+
   List<Polyline> routePolylines() {
     if (!routeDotted) {
+      if (routeTraffic.isNotEmpty) return routeTraffic; // couleurs = circulation en temps réel (Mapbox)
       return [
         Polyline(
           points: route,
@@ -550,6 +554,7 @@ class _MapState extends State<MapScreen> with TickerProviderStateMixin {
         selectedId = null;
         route = [];
         steps = [];
+      routeTraffic = [];
         routeInfo = null;
         WidgetsBinding.instance.addPostFrameCallback((_) => fitAll());
       }),
@@ -703,12 +708,12 @@ class _MapState extends State<MapScreen> with TickerProviderStateMixin {
             },
           ),
           children: [
-            TileLayer(tileBuilder: darkTileBuilder, urlTemplate: _tileUrl, userAgentPackageName: 'com.haitiket.haitiket', panBuffer: 2, keepBuffer: 4),
+            Mapbox.tiles(style: mapStyle),
             if (route.isNotEmpty)
               PolylineLayer(polylines: routePolylines()),
             if (me != null && me!.accuracy > 0) CircleLayer(circles: [CircleMarker(point: LatLng(me!.latitude, me!.longitude), radius: me!.accuracy, useRadiusInMeter: true, color: Colors.blue.withValues(alpha: .10), borderColor: Colors.blue.withValues(alpha: .35), borderStrokeWidth: 1)]),
             MarkerLayer(markers: markers()),
-            const RichAttributionWidget(attributions: [TextSourceAttribution('© OpenStreetMap contributors')]),
+            const Mapbox.attribution(),
           ],
         ),
         // Recherche + filtres
@@ -759,6 +764,7 @@ class _MapState extends State<MapScreen> with TickerProviderStateMixin {
           bottom: 232,
           child: Column(children: [
             fab(Icons.my_location, locate),
+            fab(mapStyle == 'satellite' ? Icons.map_outlined : Icons.satellite_alt, () => setState(() => mapStyle = mapStyle == 'satellite' ? 'streets' : 'satellite')),
             fab(follow ? Icons.gps_fixed : Icons.gps_not_fixed, () {
               if (me == null) {
                 locate();
@@ -773,6 +779,7 @@ class _MapState extends State<MapScreen> with TickerProviderStateMixin {
                 selectedId = null;
                 route = [];
                 steps = [];
+      routeTraffic = [];
                 routeInfo = null;
               });
               fitAll();

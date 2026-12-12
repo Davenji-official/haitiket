@@ -1,20 +1,16 @@
+import '../mapbox.dart';
 import 'dart:async';
-import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 import '../data/repo.dart';
 import '../theme.dart';
-import 'dark_mode.dart';
 import 'screens5.dart' show myPosition, distKm, fmtKm;
 import 'widgets.dart';
 
-const _navTiles = String.fromEnvironment('MAP_TILE_URL', defaultValue: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png');
-const _navRoute = String.fromEnvironment('ROUTE_BASE_URL', defaultValue: 'https://router.project-osrm.org');
 
 const kHazardLabels = <String, String>{
   'accident': 'Accident',
@@ -61,6 +57,9 @@ class _InAppNavScreenState extends State<InAppNavScreen> {
   StreamSubscription<Position>? sub;
   Timer? hazTimer;
   List<LatLng> route = [];
+  List<Polyline> traffic = [];
+  double totalKm = 0;
+  int baseMin = 0;
   List<Map<String, dynamic>> steps = [];
   List<Map<String, dynamic>> hazards = [];
   int stepIdx = 1;
@@ -125,40 +124,48 @@ class _InAppNavScreenState extends State<InAppNavScreen> {
     if (p == null) return;
     if (!silent && mounted) setState(() => loading = true);
     try {
-      final url = '$_navRoute/route/v1/driving/${p.longitude},${p.latitude};${widget.destLng},${widget.destLat}?overview=full&geometries=geojson&steps=true&alternatives=3';
-      final r = await http.get(Uri.parse(url)).timeout(const Duration(seconds: 15));
-      final data = jsonDecode(r.body) as Map<String, dynamic>;
-      final routes = (data['routes'] as List?) ?? const [];
-      if (routes.isEmpty) throw 'aucun itinéraire';
+      // Mapbox « driving-traffic » : durée avec trafic en temps réel ; obstacles signalés passés en « exclude=point() ».
+      final routes = await Mapbox.routes(
+        LatLng(p.latitude, p.longitude),
+        LatLng(widget.destLat, widget.destLng),
+        avoid: [for (final h in hazards) LatLng((h['lat'] as num).toDouble(), (h['lng'] as num).toDouble())],
+      );
       Map<String, dynamic>? best;
       var bestScore = double.infinity;
       var bestHits = 0;
       for (final rt in routes) {
-        final pts = [for (final c in (rt['geometry']['coordinates'] as List)) LatLng((c[1] as num).toDouble(), (c[0] as num).toDouble())];
-        final hits = hazardHits(pts);
+        final hits = hazardHits(Mapbox.points(rt));
         final score = hits * 1e6 + (rt['duration'] as num).toDouble();
         if (score < bestScore) {
           bestScore = score;
-          best = Map<String, dynamic>.from(rt as Map);
+          best = rt;
           bestHits = hits;
         }
       }
       final rt = best!;
-      final pts = [for (final c in (rt['geometry']['coordinates'] as List)) LatLng((c[1] as num).toDouble(), (c[0] as num).toDouble())];
-      final legs = (rt['legs'] as List?) ?? const [];
-      final st = legs.isEmpty ? <Map<String, dynamic>>[] : [for (final x in (legs.first['steps'] as List)) Map<String, dynamic>.from(x as Map)];
+      final pts = Mapbox.points(rt);
+      final st = Mapbox.steps(rt);
+      var heavy = 0;
+      for (final l in (rt['legs'] as List? ?? const [])) {
+        for (final c in ((l['annotation'] as Map?)?['congestion'] as List? ?? const [])) {
+          if (c == 'heavy' || c == 'severe') heavy++;
+        }
+      }
       if (!mounted) return;
       setState(() {
         route = pts;
+        traffic = Mapbox.trafficLines(rt);
         steps = st;
         stepIdx = st.length > 1 ? 1 : 0;
         remainKm = (rt['distance'] as num).toDouble() / 1000;
+        totalKm = remainKm;
+        baseMin = ((rt['duration'] as num).toDouble() / 60).round();
         arrived = false;
         lastReroute = DateTime.now();
         loading = false;
         note = bestHits > 0
             ? '⚠ $bestHits obstacle(s) signalé(s) sur ce trajet : aucune alternative sans obstacle trouvée. Restez prudent.'
-            : (hazards.isNotEmpty && routes.length > 1 ? 'Trajet choisi pour éviter les obstacles signalés.' : null);
+            : (heavy > 5 ? 'Circulation dense sur une partie du trajet (durée calculée avec le trafic en temps réel).' : (hazards.isNotEmpty ? 'Trajet calculé en évitant les obstacles signalés.' : null));
       });
       if (!silent && ready && pts.isNotEmpty) {
         try {
@@ -169,8 +176,11 @@ class _InAppNavScreenState extends State<InAppNavScreen> {
       if (!mounted) return;
       setState(() {
         route = [LatLng(p.latitude, p.longitude), LatLng(widget.destLat, widget.destLng)];
+        traffic = [];
         steps = [];
         remainKm = distKm(p.latitude, p.longitude, widget.destLat, widget.destLng);
+        totalKm = remainKm;
+        baseMin = 0;
         loading = false;
         note = 'Itinéraire routier indisponible : direction à vol d’oiseau affichée (aucun trajet n’est inventé).';
       });
@@ -186,6 +196,7 @@ class _InAppNavScreenState extends State<InAppNavScreen> {
 
   String stepText(Map<String, dynamic> st) {
     final man = Map<String, dynamic>.from(st['maneuver'] as Map);
+    if (man['instruction'] is String && (man['instruction'] as String).isNotEmpty) return man['instruction'] as String;
     final type = '${man['type']}';
     final mod = '${man['modifier'] ?? ''}';
     final name = '${st['name'] ?? ''}'.trim();
@@ -306,7 +317,7 @@ class _InAppNavScreenState extends State<InAppNavScreen> {
   @override
   Widget build(BuildContext context) {
     final speed = ((me?.speed ?? 0) * 3.6);
-    final eta = math.max(1, (remainKm / (speed >= 12 ? speed : 22) * 60).round());
+    final eta = baseMin > 0 && totalKm > 0 && speed < 12 ? math.max(1, (baseMin * (remainKm / totalKm)).round()) : math.max(1, (remainKm / (speed >= 12 ? speed : 22) * 60).round());
     final step = steps.isNotEmpty && stepIdx < steps.length ? steps[stepIdx] : null;
     final dm = step == null || me == null ? 0.0 : distKm(me!.latitude, me!.longitude, stepPoint(step).latitude, stepPoint(step).longitude) * 1000;
     return Scaffold(
@@ -323,8 +334,9 @@ class _InAppNavScreenState extends State<InAppNavScreen> {
             },
           ),
           children: [
-            TileLayer(tileBuilder: darkTileBuilder, urlTemplate: _navTiles, userAgentPackageName: 'com.haitiket.haitiket'),
-            if (route.length > 1) PolylineLayer(polylines: [Polyline(points: route, strokeWidth: 7, color: C.green), Polyline(points: route, strokeWidth: 3, color: Colors.white.withValues(alpha: .7))]),
+            Mapbox.tiles(style: 'navigation'),
+            Mapbox.attribution(),
+            if (route.length > 1) PolylineLayer(polylines: traffic.isNotEmpty ? traffic : [Polyline(points: route, strokeWidth: 7, color: C.green, borderStrokeWidth: 2, borderColor: Colors.white)]),
             MarkerLayer(markers: [
               Marker(point: LatLng(widget.destLat, widget.destLng), width: 44, height: 44, child: const Icon(Icons.location_on, color: Color(0xFFE53935), size: 44)),
               for (final h in hazards)

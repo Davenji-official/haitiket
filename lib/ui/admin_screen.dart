@@ -525,6 +525,22 @@ class _OfficialShopAdminTabState extends State<OfficialShopAdminTab> {
               Wrap(spacing: 8, children: [
                 FilledButton.icon(onPressed: () => saveLocation(), icon: const Icon(Icons.pin_drop_outlined), label: const Text('Enregistrer')),
                 OutlinedButton.icon(onPressed: () => saveLocation(gps: true), icon: const Icon(Icons.my_location), label: const Text('Utiliser ma position')),
+                OutlinedButton.icon(
+                  onPressed: () async {
+                    final r = await Navigator.of(context).push<DestinationPoint>(MaterialPageRoute(builder: (_) => const DestinationMapPicker()));
+                    if (r == null) return;
+                    try {
+                      await Repo.adminSetOfficialShopLocation(r.lat, r.lng);
+                      latC.text = r.lat.toStringAsFixed(5);
+                      lngC.text = r.lng.toStringAsFixed(5);
+                      if (mounted) toast(context, 'Position enregistrée : la boutique officielle apparaît sur la carte.');
+                    } catch (e) {
+                      if (mounted) toast(context, Repo.err(e));
+                    }
+                  },
+                  icon: const Icon(Icons.map_outlined),
+                  label: const Text('Choisir sur la carte'),
+                ),
               ]),
             ]),
           ),
