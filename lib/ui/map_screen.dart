@@ -713,7 +713,7 @@ class _MapState extends State<MapScreen> with TickerProviderStateMixin {
               PolylineLayer(polylines: routePolylines()),
             if (me != null && me!.accuracy > 0) CircleLayer(circles: [CircleMarker(point: LatLng(me!.latitude, me!.longitude), radius: me!.accuracy, useRadiusInMeter: true, color: Colors.blue.withValues(alpha: .10), borderColor: Colors.blue.withValues(alpha: .35), borderStrokeWidth: 1)]),
             MarkerLayer(markers: markers()),
-            const Mapbox.attribution(),
+            Mapbox.attribution(),
           ],
         ),
         // Recherche + filtres
