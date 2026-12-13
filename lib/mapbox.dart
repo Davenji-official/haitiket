@@ -24,7 +24,7 @@ class Mapbox {
         : (style == 'navigation' ? (C.dark ? 'mapbox/navigation-night-v1' : 'mapbox/navigation-day-v1') : (C.dark ? 'mapbox/dark-v11' : 'mapbox/streets-v12'));
     return TileLayer(
       urlTemplate: '$_api/styles/v1/$id/tiles/512/{z}/{x}/{y}?access_token=$token',
-      tileDimension: 512,
+      tileSize: 512,
       zoomOffset: -1,
       maxNativeZoom: 21,
       userAgentPackageName: 'com.haitiket.haitiket',
