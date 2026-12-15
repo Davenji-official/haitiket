@@ -118,6 +118,35 @@ class Mapbox {
     }
   }
 
+  /// Diagnostic : teste le jeton sur les 3 services utilisés par l'application (fonds de carte, itinéraires, recherche).
+  static Future<String> selfTest() async {
+    if (!enabled) return "Aucun jeton Mapbox (pk.…) dans l'application.";
+    final out = <String>[];
+    Future<void> t(String name, String url, bool Function(http.Response) ok) async {
+      try {
+        final r = await http.get(Uri.parse(url)).timeout(const Duration(seconds: 10));
+        final good = ok(r);
+        out.add('${good ? '✔' : '✘'} $name (HTTP ${r.statusCode}${good ? '' : ' : ${_why(r)}'})');
+      } catch (e) {
+        out.add('✘ $name : réseau indisponible');
+      }
+    }
+
+    await t('Fonds de carte', '$_api/styles/v1/mapbox/streets-v12/tiles/512/10/301/450?access_token=$token', (r) => r.statusCode == 200);
+    await t('Itinéraires avec trafic', '$_api/directions/v5/mapbox/driving-traffic/-72.2850,18.5390;-72.3380,18.5440?geometries=geojson&access_token=$token', (r) => r.statusCode == 200 && jsonDecode(r.body)['code'] == 'Ok');
+    await t("Recherche d'adresses", '$_api/search/geocode/v6/forward?q=Delmas&country=ht&limit=1&access_token=$token', (r) => r.statusCode == 200);
+    return out.join('\n');
+  }
+
+  static String _why(http.Response r) {
+    try {
+      final d = jsonDecode(r.body);
+      return '${d['message'] ?? d['code']}';
+    } catch (_) {
+      return 'réponse illisible';
+    }
+  }
+
   /// Adresse lisible d'un point GPS.
   static Future<String?> reverse(LatLng p) async {
     if (!enabled) return null;
