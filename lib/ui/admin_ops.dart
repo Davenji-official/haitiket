@@ -110,6 +110,15 @@ class _AdminLiveMapPageState extends State<AdminLiveMapPage> {
           Text(updated == null ? 'chargement…' : 'mis à jour ${_d(updated!.toIso8601String())}', style: TextStyle(color: C.muted, fontSize: 12)),
           FilterChip(label: const Text('Boutiques'), selected: showShops, onSelected: (v) => setState(() => showShops = v)),
           FilterChip(label: const Text('Satellite'), selected: mapStyle == 'satellite', onSelected: (v) => setState(() => mapStyle = v ? 'satellite' : 'streets')),
+          TextButton.icon(
+            onPressed: () async {
+              final r = await Mapbox.selfTest();
+              if (!context.mounted) return;
+              showDialog<void>(context: context, builder: (d) => AlertDialog(title: const Text('Test du jeton Mapbox'), content: Text(r), actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('Fermer'))]));
+            },
+            icon: const Icon(Icons.network_check),
+            label: const Text('Tester Mapbox'),
+          ),
           IconButton(onPressed: load, icon: const Icon(Icons.refresh)),
         ]),
       ),
