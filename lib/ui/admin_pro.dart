@@ -11,6 +11,7 @@ import 'admin_finance.dart';
 import 'admin_ops.dart';
 import 'live_charts.dart';
 import 'admin_screen.dart';
+import 'admin_dossier.dart';
 import 'fx.dart';
 import 'screens5.dart';
 import 'widgets.dart';
@@ -687,6 +688,7 @@ class _AdminUserDetailState extends State<AdminUserDetail> {
                   const SizedBox(height: 10),
                   Wrap(spacing: 8, runSpacing: 8, children: [
                     FilledButton.icon(onPressed: (isAdmin || selfAccount) ? null : () => AdminImpersonation.start(context, widget.userId, label), icon: const Icon(Icons.login), label: Text(blocked ? 'Prendre le contrôle (accès temporaire 20 min)' : 'Prendre le contrôle'), style: FilledButton.styleFrom(backgroundColor: const Color(0xFFB3261E))),
+                    FilledButton.icon(onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => AdminDossierScreen(userId: widget.userId))), icon: const Icon(Icons.folder_shared_outlined), label: const Text('Dossier complet (pièces, impression)')),
                     OutlinedButton.icon(onPressed: () => edit(p), icon: const Icon(Icons.edit_outlined), label: const Text('Modifier')),
                     OutlinedButton.icon(onPressed: selfAccount ? null : () => ban(!blocked), icon: Icon(blocked ? Icons.lock_open : Icons.block), label: Text(blocked ? 'Réactiver' : 'Bloquer')),
                     OutlinedButton.icon(onPressed: phone.isEmpty ? null : () => launchUrl(Uri(scheme: 'tel', path: phone)), icon: const Icon(Icons.call), label: const Text('Appeler')),

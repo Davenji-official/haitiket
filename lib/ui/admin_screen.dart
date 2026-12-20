@@ -174,26 +174,35 @@ class _AdminListState extends State<_AdminList> {
     }
   }
 
-  Future<void> purgeShop(String id) async {
+  /// Suppression définitive. 1) tentative « propre » (boutique fermée sans historique) ; 2) sinon suppression forcée
+  /// après confirmation du nom exact — adaptée aux boutiques de test. Les écritures de portefeuille sont conservées.
+  Future<void> purgeShop(String id, String shopName) async {
     final c = TextEditingController();
-    final reason = await showDialog<String>(
+    final n = TextEditingController();
+    final go = await showDialog<bool>(
       context: context,
       builder: (d) => AlertDialog(
         title: const Text('Supprimer définitivement ?'),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
-          const Text('La boutique fermée est effacée de la base. Impossible si elle a un historique de commandes : elle reste alors archivée et masquée.'),
-          TextField(controller: c, decoration: const InputDecoration(hintText: 'Motif obligatoire')),
-        ]),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('La boutique « $shopName » sera effacée de la base avec ses produits, commandes, avis et médias liés. Cette action est irréversible et journalisée. Les écritures de portefeuille sont conservées.'),
+            const SizedBox(height: 8),
+            TextField(controller: c, decoration: const InputDecoration(labelText: 'Motif obligatoire')),
+            TextField(controller: n, decoration: InputDecoration(labelText: 'Tapez le nom exact : $shopName')),
+          ]),
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(d), child: const Text('Annuler')),
-          FilledButton(onPressed: () => Navigator.pop(d, c.text.trim()), child: const Text('Supprimer')),
+          TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Annuler')),
+          FilledButton(style: FilledButton.styleFrom(backgroundColor: const Color(0xFFB3261E)), onPressed: () => Navigator.pop(d, true), child: const Text('Supprimer')),
         ],
       ),
     );
-    if (reason == null || reason.length < 3) return;
+    if (go != true) return;
+    final reason = c.text.trim();
+    if (reason.length < 3) return toast(context, 'Motif obligatoire (3 caractères minimum).');
     try {
-      final r = await Repo.adminPurgeClosedShop(id, reason);
-      if (mounted) toast(context, r['purged'] == true ? 'Boutique supprimée définitivement.' : 'Suppression impossible : la boutique a un historique de commandes. Elle reste archivée et masquée.');
+      final r = await Repo.adminForcePurgeShop(id, reason, n.text.trim());
+      if (mounted) toast(context, r['purged'] == true ? 'Boutique supprimée définitivement (${r['related_rows_deleted'] ?? 0} lignes liées effacées).' : 'Suppression non effectuée.');
       reload();
     } catch (e) {
       if (mounted) toast(context, Repo.err(e));
@@ -242,7 +251,7 @@ class _AdminListState extends State<_AdminList> {
           if (st == 'pending') TextButton(onPressed: () => act(id, 'closed', needReason: true), child: const Text('Rejeter la demande')),
           if (st == 'active') TextButton(onPressed: () => act(id, 'suspended', needReason: true), child: const Text('Suspendre')),
           if (st != 'closed') TextButton(onPressed: () => closeShopNow(id), child: const Text('Fermer maintenant')),
-          if (st == 'closed') TextButton(onPressed: () => purgeShop(id), child: const Text('Supprimer définitivement')),
+          TextButton(onPressed: () => purgeShop(id, '${r['name'] ?? ''}'), child: const Text('Supprimer définitivement', style: TextStyle(color: Colors.redAccent))),
         ];
       case 'courier':
         return [

@@ -59,7 +59,8 @@ class _DashState extends State<AdminDashboardTab> {
       'negative_wallet_accounts': 'Portefeuilles au solde négatif', 'open_disputes': 'Litiges ouverts',
       'pending_over_30_minutes': 'Transactions en attente depuis plus de 30 minutes',
       'review_transactions': 'Transactions nécessitant une revue', 'clean': 'Aucun problème détecté',
-      'issues_found': 'Action requise', 'true': 'Oui', 'false': 'Non',
+      'issues_found': 'Action requise', 'warnings': 'Alertes à examiner', 'check_errors': 'Contrôles non exécutables (erreur SQL)', 'audit_failures': 'Sous-audits en échec',
+      'wallet_integrity_v21': 'Intégrité des portefeuilles V21', 'true': 'Oui', 'false': 'Non',
     };
     return labels[key] ?? key.replaceAll('_', ' ');
   }
@@ -271,12 +272,12 @@ class _DashState extends State<AdminDashboardTab> {
                   try {
                     final audit = await Repo.adminRunWalletIntegrityAuditV21();
                     if (!context.mounted) return;
-                    final entries = audit.entries.map((e) => '${e.key} : ${e.value}').join('\n');
+                    final entries = auditText(audit);
                     await showDialog<void>(
                       context: context,
                       builder: (dialogContext) => AlertDialog(
-                        title: Text(audit['status'] == 'clean' ? 'Audit terminé : aucun écart détecté' : 'Audit terminé : vérification nécessaire'),
-                        content: SingleChildScrollView(child: SelectableText(entries)),
+                        title: Text(audit['status'] == 'clean' ? 'Audit terminé : aucun écart détecté' : audit['status'] == 'warnings' ? 'Audit terminé : alertes à examiner' : 'Audit terminé : vérification nécessaire'),
+                        content: SizedBox(width: 520, child: SingleChildScrollView(child: SelectableText(entries))),
                         actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Fermer'))],
                       ),
                     );

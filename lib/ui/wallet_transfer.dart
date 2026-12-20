@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../data/repo.dart';
@@ -31,8 +32,21 @@ class _TransferSheetState extends State<_TransferSheet> {
   final who = TextEditingController(), amount = TextEditingController(), note = TextEditingController();
   String currency = 'HTG';
   Map<String, dynamic>? recipient;
-  bool busy = false;
+  List<Map<String, dynamic>> suggestions = [];
+  bool busy = false, searching = false;
+  String? searchError;
+  Timer? _debounce;
+  int _searchSeq = 0;
   final String request = _uuid();
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    who.dispose();
+    amount.dispose();
+    note.dispose();
+    super.dispose();
+  }
 
   int get available => currency == 'HTG' ? widget.htgMinor : widget.usdMinor;
   int? get minor {
@@ -40,25 +54,63 @@ class _TransferSheetState extends State<_TransferSheet> {
     return v == null ? null : (v * 100).round();
   }
 
-  Future<void> search() async {
-    setState(() => busy = true);
-    try {
-      final r = await Repo.findWalletRecipient(who.text.trim());
-      if (mounted) setState(() => recipient = r);
-    } catch (e) {
-      if (mounted) {
-        setState(() => recipient = null);
-        toast(context, Repo.err(e));
-      }
+  /// Suggestions pendant la frappe : nom complet, numéro HT-123456, téléphone ou e-mail complet.
+  void onQueryChanged(String text) {
+    _debounce?.cancel();
+    setState(() {
+      recipient = null;
+      searchError = null;
+    });
+    final q = text.trim();
+    if (q.length < 3) {
+      setState(() => suggestions = []);
+      return;
     }
-    if (mounted) setState(() => busy = false);
+    _debounce = Timer(const Duration(milliseconds: 350), () => runSearch(q));
+  }
+
+  Future<void> runSearch(String q) async {
+    final seq = ++_searchSeq;
+    if (mounted) setState(() => searching = true);
+    try {
+      final r = await Repo.searchWalletRecipients(q);
+      if (!mounted || seq != _searchSeq) return;
+      setState(() {
+        suggestions = r;
+        searching = false;
+        searchError = r.isEmpty ? 'Aucun compte trouvé. Essayez le nom complet, le numéro HT-xxxxxx, le téléphone ou l’e-mail complet.' : null;
+      });
+    } catch (e) {
+      if (!mounted || seq != _searchSeq) return;
+      setState(() {
+        suggestions = [];
+        searching = false;
+        searchError = Repo.err(e);
+      });
+    }
+  }
+
+  void pick(Map<String, dynamic> r) {
+    setState(() {
+      recipient = r;
+      suggestions = [];
+      searchError = null;
+      who.text = '${r['name']}';
+    });
+    FocusScope.of(context).unfocus();
+  }
+
+  String label(Map<String, dynamic> r) {
+    final n = r['user_number'];
+    final hint = r['phone_hint'];
+    return [if (n != null) 'HT-$n', if (hint != null) '$hint'].join(' · ');
   }
 
   Future<void> send() async {
     final m = minor;
     final r = recipient;
-    if (r == null) return toast(context, 'Recherchez d’abord le destinataire.');
-    if (m == null || m <= 0) return toast(context, 'Entrez un montant.');
+    if (r == null) return toast(context, 'Choisissez d’abord le destinataire dans la liste.');
+    if (m == null || m < 100) return toast(context, 'Montant minimum : 1 $currency.');
     if (m > available) return toast(context, 'Solde $currency insuffisant.');
     final ok = await showDialog<bool>(
       context: context,
@@ -90,26 +142,55 @@ class _TransferSheetState extends State<_TransferSheet> {
           padding: const EdgeInsets.all(18),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('Envoyer de l’argent', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: C.ink)),
-            Text('Vers le portefeuille d’un autre utilisateur HAITIKET, dans la même devise. Retrouvez-le par son numéro de téléphone ou son e-mail complet.', style: TextStyle(color: C.muted, fontSize: 12)),
+            Text('Vers le portefeuille d’un autre utilisateur HAITIKET, dans la même devise (minimum 1 HTG ou 1 USD). Tapez son nom, son numéro HT-xxxxxx, son téléphone ou son e-mail.', style: TextStyle(color: C.muted, fontSize: 12)),
             const SizedBox(height: 8),
-            Row(children: [
-              Expanded(child: TextField(controller: who, onChanged: (_) => setState(() => recipient = null), decoration: const InputDecoration(labelText: 'Téléphone (509…) ou e-mail du destinataire'))),
-              const SizedBox(width: 8),
-              FilledButton(onPressed: busy ? null : search, child: const Text('Chercher')),
-            ]),
+            TextField(
+              controller: who,
+              onChanged: onQueryChanged,
+              decoration: InputDecoration(
+                labelText: 'Destinataire (nom, numéro, téléphone, e-mail)',
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: searching ? const Padding(padding: EdgeInsets.all(12), child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))) : null,
+              ),
+            ),
+            if (suggestions.isNotEmpty)
+              Container(
+                margin: const EdgeInsets.only(top: 6),
+                decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(12), border: Border.all(color: C.line)),
+                child: Column(children: [
+                  for (final s in suggestions)
+                    ListTile(
+                      dense: true,
+                      leading: CircleAvatar(
+                        radius: 18,
+                        backgroundColor: C.mint,
+                        backgroundImage: (s['avatar_url'] is String && (s['avatar_url'] as String).isNotEmpty) ? NetworkImage(s['avatar_url'] as String) : null,
+                        child: (s['avatar_url'] is String && (s['avatar_url'] as String).isNotEmpty) ? null : Icon(Icons.person_outline, color: C.green, size: 20),
+                      ),
+                      title: Text('${s['name']}', style: const TextStyle(fontWeight: FontWeight.w800)),
+                      subtitle: Text(label(s), style: TextStyle(color: C.muted, fontSize: 12)),
+                      onTap: () => pick(s),
+                    ),
+                ]),
+              ),
+            if (searchError != null && recipient == null) Padding(padding: const EdgeInsets.only(top: 6), child: Text(searchError!, style: TextStyle(color: C.terracotta, fontSize: 12))),
             if (recipient != null)
               Container(
                 margin: const EdgeInsets.only(top: 8),
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(color: C.mint, borderRadius: BorderRadius.circular(12)),
-                child: Row(children: [Icon(Icons.verified_user_outlined, color: C.green), const SizedBox(width: 8), Expanded(child: Text('Destinataire : ${recipient!['name']}', style: const TextStyle(fontWeight: FontWeight.w800)))]),
+                child: Row(children: [
+                  Icon(Icons.verified_user_outlined, color: C.green),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text('Destinataire : ${recipient!['name']}  ${label(recipient!)}', style: const TextStyle(fontWeight: FontWeight.w800))),
+                ]),
               ),
             const SizedBox(height: 8),
             Wrap(spacing: 8, children: [
               ChoiceChip(label: Text('HTG · ${money(widget.htgMinor, 'HTG')}'), selected: currency == 'HTG', onSelected: (_) => setState(() => currency = 'HTG')),
               ChoiceChip(label: Text('USD · ${money(widget.usdMinor, 'USD')}'), selected: currency == 'USD', onSelected: (_) => setState(() => currency = 'USD')),
             ]),
-            TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: 'Montant en $currency')),
+            TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), onChanged: (_) => setState(() {}), decoration: InputDecoration(labelText: 'Montant en $currency (minimum 1)')),
             TextField(controller: note, maxLength: 140, decoration: const InputDecoration(labelText: 'Message (facultatif)')),
             SizedBox(width: double.infinity, child: FilledButton(onPressed: busy || recipient == null ? null : send, child: Text(busy ? 'Un instant…' : 'Envoyer'))),
           ]),

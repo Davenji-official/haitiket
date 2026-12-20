@@ -265,8 +265,8 @@ class _ShellState extends State<Shell> {
                         final balances = (snap.data?['balances'] as Map?) ?? const {};
                         String value(String currency) {
                           if (hideDrawerBalances) return '••••••';
-                          final raw = (balances[currency] as num?)?.toDouble() ?? 0;
-                          return '${raw.toStringAsFixed(2)} $currency';
+                          final raw = (balances[currency] as num?) ?? 0;
+                          return money(raw, currency); // les soldes sont stockés en centimes (minor units)
                         }
                         return Container(
                           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
