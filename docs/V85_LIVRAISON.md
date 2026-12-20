@@ -31,3 +31,10 @@ Admin → Réglages : `p2p_fee_bps` (100 = 1 %), `p2p_fee_min_htg_minor`, `p2p_f
 | Retrait | frais renvoyés par Plop Plop et répercutés à l'utilisateur (ex. 12,50 sur 500 = 2,5 %) | contrat Plop Plop |
 
 Revenus réels de la plateforme : je ne les connais pas (pas d'accès à votre base). Ils se calculent ainsi : commissions (2 % des ventes livrées) + abonnements boutiques + annonces Bazar + éventuels frais d'envoi. La marge brute = ces revenus − frais Plop Plop sur dépôts/retraits − coûts d'hébergement/SMS/notifications ; le tableau « Revenus » de l'administration (V78) donne les trois premiers.
+
+## V85b (correctifs)
+- Exécuter aussi `supabase/migrations/0077_v85b_admin_unlock_bazar_fix.sql` (après 0076).
+- Mot de passe admin faux : erreur « multiple assignments to same column "failed" » = bug de la fonction SQL d'origine, corrigé dans 0077.
+- Publication Bazar : règles produits réécrites (0077). Si l'erreur « row-level security » persiste : exécuter `docs/DIAGNOSTIC_BAZAR.sql` et envoyer le résultat.
+- Android : erreur `compileSdk 36` (file_picker compilé en android-34) corrigée dans le workflow par un script d'initialisation Gradle.
+- Plop Plop : la seule modification de V85 est la liste des moyens de dépôt (celle que le serveur Plop Plop autorise). La carte nécessite l'activation de « carte » par Plop Plop sur votre compte marchand.
