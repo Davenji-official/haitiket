@@ -179,6 +179,9 @@ Deno.serve(async (req: Request) => {
         "moncash_ussd",
         "natcash",
         "natcash_ussd",
+        "kashpaw",
+        "carte", // Carte bancaire via Square (montant converti en USD par Plop Plop)
+        "all", // Page Plop Plop avec tous les moyens disponibles
       ];
 
       if (!allowedMethods.includes(method)) {
