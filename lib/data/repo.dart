@@ -140,7 +140,7 @@ String friendlyError(Object? e) {
           ? 'Accès refusé par les règles de sécurité de la base (code ${e.code}).'
           : 'Accès refusé par la base (code ${e.code}) : $detail';
     }
-    const known = {
+    final known = <String, String>{
       'authentication_required': 'Connexion requise : reconnectez-vous.',
       'shop_name_taken': 'Ce nom de boutique est déjà utilisé. Choisissez un autre nom (majuscules et espaces en trop sont ignorés).',
       'shop_name_length_invalid': 'Le nom de la boutique doit contenir entre 2 et 80 caractères.',
@@ -218,10 +218,18 @@ String friendlyError(Object? e) {
       'wholesale_stock_insufficient_at_fulfillment': "Stock insuffisant au moment de l'exécution de la demande de gros.",
       'wholesale_stock_reserved_or_insufficient': "Stock réservé ou insuffisant pour la demande de gros.",
     };
+    known.addAll({
+      'shop_plan_required': "Abonnement boutique requis : payez votre abonnement (mensuel ou annuel) depuis votre portefeuille USD avant de publier des produits.",
+      'bazar_payment_required': "Paiement de l'annonce Bazar requis : payez les frais depuis votre portefeuille USD avant de la publier.",
+      'personal_shop_marketplace_forbidden': "Un compte Bazar ne peut publier que dans le Bazar. Ouvrez une boutique professionnelle pour la Marketplace.",
+      'identity_back_required': "Ajoutez aussi le VERSO de votre pièce (CIN/NINU et permis : recto et verso ; passeport : recto seulement).",
+      'display_name_taken': "Ce nom est déjà utilisé par un autre compte. Choisissez un nom disponible.",
+    });
     final hit = known[m.trim()];
     if (hit != null) return hit;
     if (e.code == '23505') {
       final low = '${e.message} ${e.details}'.toLowerCase();
+      if (low.contains('profiles_display_name_unique')) return 'Ce nom est déjà utilisé par un autre compte. Choisissez un nom disponible.';
       if (low.contains('shops_name_normalized_unique')) {
         return "Ce nom de boutique est déjà utilisé par une boutique active, suspendue ou en cours de suppression. Choisissez un autre nom (majuscules et espaces en trop sont ignorés).";
       }
@@ -234,7 +242,7 @@ String friendlyError(Object? e) {
   if (s.contains('SocketException') || s.contains('ClientException') || s.contains('Failed host lookup') || s.contains('XMLHttpRequest')) {
     return 'Connexion impossible : vérifiez votre connexion Internet.';
   }
-  return s.length > 220 ? s.substring(0, 220) : s;
+  return s.length > 320 ? s.substring(0, 320) : s;
 }
 
 class Repo {
@@ -420,6 +428,38 @@ class Repo {
     }
   }
 
+  /// Lève une erreur lisible avec des suggestions si le nom de boutique est déjà pris.
+  static Future<void> ensureShopNameFree(String name) async {
+    try {
+      final r = Map<String, dynamic>.from(await _c.rpc('shop_name_available_v68', params: {'p_name': name}) as Map);
+      if (r['available'] == true) return;
+      final sug = (r['suggestions'] as List?)?.map((e) => '$e').toList() ?? <String>[];
+      throw NameTakenException('Ce nom de boutique est déjà pris : chaque boutique doit avoir un nom unique.${sug.isEmpty ? '' : ' Essayez : ${sug.join(' · ')}'}');
+    } on NameTakenException {
+      rethrow;
+    } catch (_) {/* migration non appliquée : la base tranchera à l'enregistrement */}
+  }
+
+  /// Même contrôle pour le nom d'un utilisateur (inscription, profil).
+  static Future<void> ensureDisplayNameFree(String name) async {
+    try {
+      final r = Map<String, dynamic>.from(await _c.rpc('display_name_available_v84', params: {'p_name': name}) as Map);
+      if (r['available'] == true || r['reason'] == 'length') return;
+      final sug = (r['suggestions'] as List?)?.map((e) => '$e').toList() ?? <String>[];
+      throw NameTakenException('Ce nom est déjà utilisé : chaque personne doit avoir un nom unique.${sug.isEmpty ? '' : ' Disponibles : ${sug.join(' · ')}'}');
+    } on NameTakenException {
+      rethrow;
+    } catch (_) {/* migration non appliquée */}
+  }
+
+  static Future<Map<String, dynamic>> p2pFeeInfo() async {
+    try {
+      return Map<String, dynamic>.from(await _c.rpc('p2p_fee_info') as Map);
+    } catch (_) {
+      return {'bps': 0, 'min_htg_minor': 0, 'min_usd_minor': 0};
+    }
+  }
+
   static Future<bool?> shopNameAvailable(String name) async {
     try {
       final r = await _c.rpc('shop_name_available_v68', params: {'p_name': name});
@@ -547,13 +587,13 @@ class Repo {
       await _c.rpc('admin_finalize_shop_deletion_v60', params: {'p_shop': shopId}) as bool;
 
   static Future<void> submitIdentityVerification({required DateTime dateOfBirth, required String documentType,
-    String? identityDocumentPath, String? birthCertificatePath, String? guardianName, DateTime? guardianDateOfBirth,
+    String? identityDocumentPath, String? identityDocumentBackPath, String? birthCertificatePath, String? guardianName, DateTime? guardianDateOfBirth,
     String? guardianDocumentPath, required String recentPhotoPath}) async {
     final u = currentUser();
     if (u == null) throw StateError('Connectez-vous pour soumettre le dossier KYC.');
-    await _c.rpc('submit_identity_verification_v60', params: {
+    await _c.rpc('submit_identity_verification_v84', params: {
       'p_dob': dateOfBirth.toIso8601String().split('T').first, 'p_document_type': documentType,
-      'p_document_path': identityDocumentPath, 'p_birth_certificate_path': birthCertificatePath,
+      'p_document_path': identityDocumentPath, 'p_document_back_path': identityDocumentBackPath, 'p_birth_certificate_path': birthCertificatePath,
       'p_guardian_name': guardianName, 'p_guardian_dob': guardianDateOfBirth?.toIso8601String().split('T').first,
       'p_guardian_document_path': guardianDocumentPath, 'p_recent_photo_path': recentPhotoPath,
     });
@@ -595,7 +635,7 @@ class Repo {
 
   static Future<List<Map<String, dynamic>>> adminIdentityVerifications() async {
     final rows = await _c.from('identity_verifications').select(
-      'id,user_id,date_of_birth,age_at_submission,identity_document_type,identity_document_path,birth_certificate_path,guardian_full_name,guardian_date_of_birth,guardian_document_path,recent_photo_path,status,created_at'
+      'id,user_id,date_of_birth,age_at_submission,identity_document_type,identity_document_path,identity_document_back_path,birth_certificate_path,guardian_full_name,guardian_date_of_birth,guardian_document_path,recent_photo_path,status,created_at'
     ).order('created_at', ascending: false).limit(100);
     return List<Map<String, dynamic>>.from(rows);
   }
@@ -1444,6 +1484,7 @@ class Repo {
   static Future<void> saveProfile(String name, String phone, String city, String? avatar) async {
     final u = currentUser();
     if (u == null) throw 'Connexion requise';
+    await ensureDisplayNameFree(name);
     await _c.from('profiles').upsert({'id': u.id, 'display_name': name, 'phone': phone, 'city': city.isEmpty ? null : city, 'avatar_url': avatar});
   }
 
@@ -1659,6 +1700,11 @@ class Repo {
   }
 
   static Future<void> adminSetSetting(String key, String value) async {
+    if (key.startsWith('p2p_')) {
+      if (!RegExp(r'^[0-9]{1,9}$').hasMatch(value.trim())) throw ArgumentError('Nombre entier requis');
+      await _c.rpc('admin_set_setting_any', params: {'p_key': key, 'p_value': value.trim()});
+      return;
+    }
     await _c.rpc('admin_set_setting', params: {'p_key': key, 'p_value': value});
   }
 
@@ -1809,6 +1855,7 @@ class Repo {
   // ===== Comptes =====
   /// Retourne true si une confirmation par e-mail est requise avant la première connexion.
   static Future<bool> signUpFull({required String email, required String password, required String fullName, required String phone, required String city, required String referral}) async {
+    await ensureDisplayNameFree(fullName);
     final res = await _c.auth.signUp(email: email, password: password, data: {
       'full_name': fullName,
       'phone': phone,
@@ -1876,4 +1923,13 @@ class Repo {
     final result = await _c.rpc('seller_reactivate_shop_v61', params: {'p_shop': shopId});
     return Map<String, dynamic>.from(result as Map);
   }
+}
+
+
+/// Erreur affichable telle quelle à l'utilisateur (nom déjà pris + suggestions).
+class NameTakenException implements Exception {
+  final String message;
+  NameTakenException(this.message);
+  @override
+  String toString() => message;
 }
