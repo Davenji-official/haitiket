@@ -65,7 +65,7 @@ Deno.serve(async (req) => {
       if (error) return json({ error: error.message }, 400);
       const { data: prof } = await admin.from("profiles").select("display_name").eq("id", user.id).maybeSingle();
       const parts = String(prof?.display_name ?? "Client HAITIKET").trim().split(/\s+/);
-      const site = (Deno.env.get("SITE_URL") ?? "https://davenji-official.github.io/haitiket/").replace(/\/?$/, "/");
+      const site = (Deno.env.get("SITE_URL") ?? req.headers.get("origin") ?? "https://davenji-official.github.io/haitiket/").replace(/\/?$/, "/");
       const token = await bazikToken();
       const amount = attempt.amount_minor / 100;
       const r = await fetch(`${BAZIK}/moncash/token`, {
