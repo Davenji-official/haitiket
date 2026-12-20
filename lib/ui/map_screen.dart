@@ -420,6 +420,7 @@ class _MapState extends State<MapScreen> with TickerProviderStateMixin {
         arrived = false;
         lastReroute = DateTime.now();
       });
+      if (!silent && Mapbox.lastEngine != 'mapbox' && Mapbox.lastEngine.isNotEmpty) toast(context, 'Itinéraire calculé avec ${Mapbox.lastEngine == 'osrm' ? 'OSRM (OpenStreetMap)' : 'OpenRouteService'} : durée sans trafic en temps réel.');
     } catch (_) {
       if (!mounted) return;
       setState(() {

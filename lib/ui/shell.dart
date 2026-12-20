@@ -158,10 +158,20 @@ class _ShellState extends State<Shell> {
       if (ok) {
         go(Sec.admin);
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Code incorrect')));
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Mot de passe incorrect. Réessayez.')));
       }
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(Repo.err(e))));
+      if (!mounted) return;
+      final raw = Repo.err(e);
+      final low = raw.toLowerCase();
+      final msg = low.contains('trop de tentatives')
+          ? 'Trop de tentatives. Patientez 15 minutes avant de réessayer.'
+          : (low.contains('accès refusé') || low.contains('acces refuse'))
+              ? 'Accès refusé : ce compte n’est pas administrateur.'
+              : (low.contains('function') || low.contains('crypt') || low.contains('exception') || low.contains('postgrest') || low.contains('does not exist'))
+                  ? 'Mot de passe incorrect ou vérification momentanément impossible. Réessayez.'
+                  : raw;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
     }
   }
 

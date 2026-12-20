@@ -11,6 +11,7 @@ import 'screens5.dart';
 import 'auth_screens.dart';
 import 'widgets.dart';
 import 'mascot.dart';
+import '../site.dart';
 import 'screens.dart';
 
 Widget _h(String t) => Padding(padding: const EdgeInsets.only(bottom: 18), child: Text(t, style: TextStyle(fontSize: 36, fontWeight: FontWeight.w800, color: C.ink, letterSpacing: -1)));
@@ -68,12 +69,7 @@ class _ShopRequestState extends State<ShopRequestScreen> {
           return;
         }
       }
-      final free = await Repo.shopNameAvailable(name.text.trim());
-      if (free == false) {
-        if (mounted) toast(context, 'Ce nom de boutique est déjà utilisé. Choisissez-en un autre.');
-        if (mounted) setState(() => busy = false);
-        return;
-      }
+      await Repo.ensureShopNameFree(name.text.trim());
       await Repo.createShop(name.text.trim(), city.text.trim());
       if (!mounted) return;
       final nav = Navigator.of(context);
@@ -303,6 +299,14 @@ class _ReferralState extends State<ReferralCard> {
                     toast(context, 'Code copié.');
                   },
                   icon: Icon(Icons.copy, color: C.green),
+                ),
+                IconButton(
+                  tooltip: 'Copier mon lien d’invitation',
+                  onPressed: () {
+                    Clipboard.setData(ClipboardData(text: referralLink('${d['code']}')));
+                    toast(context, 'Lien d’invitation copié : ${referralLink('${d['code']}')}');
+                  },
+                  icon: Icon(Icons.link, color: C.green),
                 ),
               ]),
               Text('${d['referred']} filleul(s)${pending > 0 ? ' · récompense en attente : ${money(pending, 'HTG')}' : ''}${valid > 0 ? ' · validée : ${money(valid, 'HTG')}' : ''}', style: TextStyle(color: C.green, fontWeight: FontWeight.w700)),

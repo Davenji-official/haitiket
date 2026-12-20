@@ -52,6 +52,16 @@ class _AuthPanelState extends State<AuthPanel> {
   final first = TextEditingController(), last = TextEditingController(), phone = TextEditingController(), city = TextEditingController();
   final email = TextEditingController(), pass = TextEditingController(), pass2 = TextEditingController(), ref = TextEditingController();
 
+  @override
+  void initState() {
+    super.initState();
+    final r = Uri.base.queryParameters['ref'];
+    if (r != null && r.trim().isNotEmpty) {
+      ref.text = r.trim();
+      signup = true; // lien d'invitation : on ouvre directement l'inscription
+    }
+  }
+
   Future<void> submit() async {
     final e = email.text.trim();
     if (!e.contains('@') || !e.contains('.')) return toast(context, 'Adresse e-mail invalide.');

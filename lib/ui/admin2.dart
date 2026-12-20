@@ -363,6 +363,9 @@ class _SettingsState extends State<AdminSettingsTab> {
     ['delivery_traffic_extension_options', 'Extensions trafic autorisées (minutes)', 'Ex. 120,240 pour proposer 2 h ou 4 h, avec motif et horodatage.'],
     ['delivery_offer_expiry_minutes', 'Expiration des offres de livraison (minutes)', 'Durée pendant laquelle le client peut comparer les offres des livreurs.'],
     ['delivery_flat_minor', 'Frais de livraison forfaitaires (centimes de HTG)', 'Utilisé uniquement si la politique de tarification forfaitaire est activée. Sinon, les offres réelles des livreurs doivent être choisies.'],
+    ['p2p_fee_bps', 'Frais d’envoi d’argent entre utilisateurs (points de base)', '0 = gratuit. 100 = 1 % ajouté au montant envoyé et payé par l’expéditeur.'],
+    ['p2p_fee_min_htg_minor', 'Frais d’envoi minimum en HTG (centimes)', '0 = aucun minimum. 500 = 5,00 HTG.'],
+    ['p2p_fee_min_usd_minor', 'Frais d’envoi minimum en USD (centimes)', '0 = aucun minimum. 10 = 0,10 USD.'],
     ['commission_bps', 'Commission (points de base)', '200 = 2 %. Appliquée aux nouvelles commandes.'],
     ['reservation_minutes', 'Durée de réservation du stock (minutes)', 'Ex. 30'],
     ['enforce_shop_plan', "Exiger l'abonnement pour afficher les boutiques", 'true ou false. À activer quand les paiements fonctionnent.'],
@@ -767,6 +770,7 @@ class _AdminIdentityVerificationTabState extends State<AdminIdentityVerification
           if (item['guardian_full_name'] != null) Text('Responsable : ${item['guardian_full_name']} · naissance : ${item['guardian_date_of_birth']}'),
           Wrap(spacing: 6, runSpacing: 4, children: [
             if (item['identity_document_path'] != null) OutlinedButton(onPressed: () => openDocument(item['identity_document_path'] as String?), child: const Text('Pièce identité')),
+            if (item['identity_document_back_path'] != null) OutlinedButton(onPressed: () => openDocument(item['identity_document_back_path'] as String?), child: const Text('Pièce identité (verso)')),
             if (item['birth_certificate_path'] != null) OutlinedButton(onPressed: () => openDocument(item['birth_certificate_path'] as String?), child: const Text('Acte naissance')),
             if (item['guardian_document_path'] != null) OutlinedButton(onPressed: () => openDocument(item['guardian_document_path'] as String?), child: const Text('Pièce responsable')),
             OutlinedButton(onPressed: () => openDocument(item['recent_photo_path'] as String?), child: const Text('Photo récente')),

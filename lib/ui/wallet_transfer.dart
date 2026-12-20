@@ -38,6 +38,24 @@ class _TransferSheetState extends State<_TransferSheet> {
   Timer? _debounce;
   int _searchSeq = 0;
   final String request = _uuid();
+  Map<String, dynamic> feeInfo = {'bps': 0, 'min_htg_minor': 0, 'min_usd_minor': 0};
+
+  @override
+  void initState() {
+    super.initState();
+    Repo.p2pFeeInfo().then((v) {
+      if (mounted) setState(() => feeInfo = v);
+    });
+  }
+
+  /// Frais d'envoi (centimes) : max(minimum, montant × bps / 10 000). 0 par défaut.
+  int feeFor(int m) {
+    final bps = (feeInfo['bps'] as num?)?.toInt() ?? 0;
+    final min = ((currency == 'HTG' ? feeInfo['min_htg_minor'] : feeInfo['min_usd_minor']) as num?)?.toInt() ?? 0;
+    if (bps <= 0 && min <= 0) return 0;
+    final pct = (m * bps / 10000).ceil();
+    return pct > min ? pct : min;
+  }
 
   @override
   void dispose() {
@@ -111,12 +129,13 @@ class _TransferSheetState extends State<_TransferSheet> {
     final r = recipient;
     if (r == null) return toast(context, 'Choisissez d’abord le destinataire dans la liste.');
     if (m == null || m < 100) return toast(context, 'Montant minimum : 1 $currency.');
-    if (m > available) return toast(context, 'Solde $currency insuffisant.');
+    final fee = feeFor(m);
+    if (m + fee > available) return toast(context, 'Solde $currency insuffisant (frais de ${money(fee, currency)} inclus).');
     final ok = await showDialog<bool>(
       context: context,
       builder: (d) => AlertDialog(
         title: const Text('Confirmer le transfert'),
-        content: Text('Envoyer ${money(m, currency)} à ${r['name']} ? Cette opération est immédiate et ne peut pas être annulée par vous.'),
+        content: Text('Envoyer ${money(m, currency)} à ${r['name']} ?${fee > 0 ? ' Frais : ${money(fee, currency)} (total débité : ${money(m + fee, currency)}).' : ' Aucun frais.'} Cette opération est immédiate et ne peut pas être annulée par vous.'),
         actions: [TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Annuler')), FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Envoyer'))],
       ),
     );
@@ -192,6 +211,7 @@ class _TransferSheetState extends State<_TransferSheet> {
             ]),
             TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), onChanged: (_) => setState(() {}), decoration: InputDecoration(labelText: 'Montant en $currency (minimum 1)')),
             TextField(controller: note, maxLength: 140, decoration: const InputDecoration(labelText: 'Message (facultatif)')),
+            if ((minor ?? 0) >= 100) Padding(padding: const EdgeInsets.only(bottom: 6), child: Text(feeFor(minor!) > 0 ? 'Frais : ${money(feeFor(minor!), currency)} · total débité : ${money(minor! + feeFor(minor!), currency)}' : 'Aucun frais de transfert.', style: TextStyle(color: C.muted, fontSize: 12))),
             SizedBox(width: double.infinity, child: FilledButton(onPressed: busy || recipient == null ? null : send, child: Text(busy ? 'Un instant…' : 'Envoyer'))),
           ]),
         ),

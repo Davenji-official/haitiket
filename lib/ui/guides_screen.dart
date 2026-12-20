@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../theme.dart';
 import 'widgets.dart';
+import '../site.dart';
 
 /// Les guides PDF sont hébergés dans le dépôt public (dossier « guides »).
 const kGuidesBase = 'https://davenji-official.github.io/haitiket/guides/';
@@ -25,7 +26,7 @@ class GuidesScreen extends StatelessWidget {
 
   Future<void> _open(BuildContext c, String file, String lang) async {
     var ok = false;
-    for (final base in const [kGuidesBase, kGuidesFallback]) {
+    for (final base in ['${siteBase()}guides/', kGuidesBase, kGuidesFallback]) {
       try {
         ok = await launchUrl(Uri.parse('${base}guide_${file}_$lang.pdf'), mode: LaunchMode.externalApplication);
       } catch (_) {

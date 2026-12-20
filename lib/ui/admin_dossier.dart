@@ -20,7 +20,8 @@ class AdminDossierScreen extends StatefulWidget {
 }
 
 const _kycFields = <String, String>{
-  'identity_document_path': 'Pièce d’identité',
+  'identity_document_path': 'Pièce d’identité (recto)',
+  'identity_document_back_path': 'Pièce d’identité (verso)',
   'birth_certificate_path': 'Acte de naissance',
   'guardian_document_path': 'Pièce du tuteur',
   'recent_photo_path': 'Photo récente',

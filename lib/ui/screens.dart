@@ -281,7 +281,8 @@ class _NetworkState extends State<NetworkScreen> {
   bool busy = false, kycBusy = false, kycSubmitted = false;
   DateTime? birthDate, guardianBirthDate;
   String documentType = 'cin_ninu';
-  String? identityPath, birthCertificatePath, guardianDocumentPath, recentPhotoPath;
+  String? identityPath, identityBackPath, birthCertificatePath, guardianDocumentPath, recentPhotoPath;
+  bool get needsBack => documentType == 'cin_ninu' || documentType == 'drivers_license';
   final guardianName = TextEditingController();
   int? get calculatedAge {
     if (birthDate == null) return null;
@@ -315,12 +316,13 @@ class _NetworkState extends State<NetworkScreen> {
   Future<void> submitKyc() async {
     if (birthDate == null || recentPhotoPath == null) return toast(context, 'Date de naissance et photo récente obligatoires.');
     final age = calculatedAge ?? -1;
-    if (age >= 18 && identityPath == null) return toast(context, 'Ajoutez une CIN/NINU, un passeport ou un permis.');
+    if (age >= 18 && identityPath == null) return toast(context, needsBack ? 'Ajoutez le RECTO de votre pièce.' : 'Ajoutez la page photo de votre passeport.');
+    if (age >= 18 && needsBack && identityBackPath == null) return toast(context, 'Ajoutez aussi le VERSO de votre pièce (CIN/NINU et permis : recto et verso).');
     if (age < 18 && (birthCertificatePath == null || guardianDocumentPath == null || guardianName.text.trim().length < 3 || guardianBirthDate == null)) return toast(context, 'Pour un mineur : acte de naissance, responsable majeur, date de naissance et pièce du responsable sont obligatoires.');
     setState(() => kycBusy = true);
     try {
       await Repo.submitIdentityVerification(dateOfBirth: birthDate!, documentType: age >= 18 ? documentType : 'minor_guardian',
-        identityDocumentPath: identityPath, birthCertificatePath: birthCertificatePath, guardianName: guardianName.text.trim(),
+        identityDocumentPath: identityPath, identityDocumentBackPath: needsBack ? identityBackPath : null, birthCertificatePath: birthCertificatePath, guardianName: guardianName.text.trim(),
         guardianDateOfBirth: guardianBirthDate, guardianDocumentPath: guardianDocumentPath, recentPhotoPath: recentPhotoPath!);
       if (mounted) { setState(() => kycSubmitted = true); toast(context, 'Dossier KYC envoyé à l’administration pour vérification.'); }
     } catch (e) { if (mounted) toast(context, Repo.err(e)); }
@@ -366,8 +368,9 @@ class _NetworkState extends State<NetworkScreen> {
         OutlinedButton.icon(onPressed: () => chooseBirthDate(guardian: false), icon: const Icon(Icons.cake_outlined), label: Text(birthDate == null ? 'Choisir ma date de naissance' : 'Date de naissance : ${birthDate!.year}-${birthDate!.month.toString().padLeft(2, '0')}-${birthDate!.day.toString().padLeft(2, '0')}')),
         if (calculatedAge != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text('Âge calculé : $calculatedAge ans${calculatedAge! < 18 ? ' · dossier mineur' : ' · dossier majeur'}', style: const TextStyle(fontWeight: FontWeight.w700))),
         if (calculatedAge == null || calculatedAge! >= 18) ...[
-          DropdownButtonFormField<String>(initialValue: documentType, decoration: const InputDecoration(labelText: 'Type de pièce officielle'), items: const [DropdownMenuItem(value: 'cin_ninu', child: Text('CIN / NINU')), DropdownMenuItem(value: 'passport', child: Text('Passeport')), DropdownMenuItem(value: 'drivers_license', child: Text('Permis de conduire'))], onChanged: (v) => setState(() => documentType = v ?? 'cin_ninu')),
-          OutlinedButton.icon(onPressed: () async { try { final p = await pickKycImage('identite'); if (p != null) setState(() => identityPath = p); } catch (e) { if (mounted) toast(context, Repo.err(e)); } }, icon: const Icon(Icons.badge_outlined), label: Text(identityPath == null ? 'Photographier / choisir la pièce d’identité' : 'Pièce d’identité ajoutée ✓')),
+          DropdownButtonFormField<String>(initialValue: documentType, decoration: const InputDecoration(labelText: 'Type de pièce officielle'), items: const [DropdownMenuItem(value: 'cin_ninu', child: Text('CIN / NINU')), DropdownMenuItem(value: 'passport', child: Text('Passeport')), DropdownMenuItem(value: 'drivers_license', child: Text('Permis de conduire'))], onChanged: (v) => setState(() { documentType = v ?? 'cin_ninu'; if (!needsBack) identityBackPath = null; })),
+          OutlinedButton.icon(onPressed: () async { try { final p = await pickKycImage('identite'); if (p != null) setState(() => identityPath = p); } catch (e) { if (mounted) toast(context, Repo.err(e)); } }, icon: const Icon(Icons.badge_outlined), label: Text(identityPath == null ? (needsBack ? 'Pièce d’identité : RECTO (face avant)' : 'Passeport : page photo (recto seulement)') : (needsBack ? 'Recto ajouté ✓' : 'Passeport ajouté ✓'))),
+          if (needsBack) OutlinedButton.icon(onPressed: () async { try { final p = await pickKycImage('identite_verso'); if (p != null) setState(() => identityBackPath = p); } catch (e) { if (mounted) toast(context, Repo.err(e)); } }, icon: const Icon(Icons.flip_outlined), label: Text(identityBackPath == null ? 'Pièce d’identité : VERSO (face arrière)' : 'Verso ajouté ✓')),
         ],
         if (calculatedAge != null && calculatedAge! < 18) ...[
           OutlinedButton.icon(onPressed: () async { try { final p = await pickKycImage('acte_naissance'); if (p != null) setState(() => birthCertificatePath = p); } catch (e) { if (mounted) toast(context, Repo.err(e)); } }, icon: const Icon(Icons.description_outlined), label: Text(birthCertificatePath == null ? 'Ajouter l’acte de naissance' : 'Acte de naissance ajouté ✓')),
