@@ -1237,6 +1237,29 @@ class Repo {
   static Future<Map<String, dynamic>> findWalletRecipient(String query) async =>
       Map<String, dynamic>.from(await _c.rpc('find_wallet_recipient', params: {'p_query': query}) as Map);
 
+  /// Suggestions de destinataires (nom, numéro HT-xxxxxx, téléphone, e-mail complet) — V84.
+  static Future<List<Map<String, dynamic>>> searchWalletRecipients(String query) async {
+    final r = await _c.rpc('search_wallet_recipients', params: {'p_query': query});
+    return List<Map<String, dynamic>>.from((r as List).map((e) => Map<String, dynamic>.from(e as Map)));
+  }
+
+  static Future<Map<String, dynamic>> adminUserDossier(String userId) async =>
+      Map<String, dynamic>.from(await _c.rpc('admin_user_dossier_v84', params: {'p_user': userId}) as Map);
+
+  /// Supprime un élément du dossier ; pour les fichiers KYC, retire aussi l'objet du stockage privé.
+  static Future<void> adminDossierDelete(String userId, String kind, String id, String reason, {String? field}) async {
+    final r = await _c.rpc('admin_dossier_delete_v84', params: {'p_user': userId, 'p_kind': kind, 'p_id': id, 'p_field': field, 'p_reason': reason});
+    final paths = (Map<String, dynamic>.from(r as Map)['storage_paths'] as List?)?.map((e) => '$e').where((e) => e.isNotEmpty).toList() ?? <String>[];
+    if (paths.isNotEmpty) {
+      try {
+        await _c.storage.from('kyc-private').remove(paths);
+      } catch (_) {/* la ligne est déjà supprimée ; le fichier orphelin peut être retiré depuis Supabase Storage */}
+    }
+  }
+
+  static Future<Map<String, dynamic>> adminForcePurgeShop(String shopId, String reason, String confirmName) async =>
+      Map<String, dynamic>.from(await _c.rpc('admin_force_purge_shop_v84', params: {'p_shop': shopId, 'p_reason': reason, 'p_confirm_name': confirmName}) as Map);
+
   static Future<Map<String, dynamic>> walletTransfer(String toUser, String currency, int amountMinor, String requestId, {String? note}) async =>
       Map<String, dynamic>.from(await _c.rpc('wallet_transfer', params: {'p_to': toUser, 'p_currency': currency, 'p_amount_minor': amountMinor, 'p_request': requestId, 'p_note': note}) as Map);
 
