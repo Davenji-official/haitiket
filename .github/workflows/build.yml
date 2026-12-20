@@ -111,6 +111,19 @@ jobs:
       - name: Réglages Android (minSdk 23, multidex)
         working-directory: ${{ env.APP }}
         run: |
+          # Les plugins (file_picker…) sont compilés en android-34 alors que leurs dépendances exigent 36 :
+          # on force compileSdk 36 pour TOUS les modules Android via un script d'initialisation Gradle.
+          mkdir -p "$HOME/.gradle/init.d"
+          cat > "$HOME/.gradle/init.d/force-compile-sdk.gradle" <<'GRADLE'
+          allprojects {
+            afterEvaluate { p ->
+              def a = p.extensions.findByName('android')
+              if (a != null) {
+                try { a.compileSdkVersion(36) } catch (Throwable t) { println "compileSdk ignoré pour ${p.name}: ${t.message}" }
+              }
+            }
+          }
+          GRADLE
           flutter --version
           for G in android/app/build.gradle.kts android/app/build.gradle; do
             [ -f "$G" ] || continue
