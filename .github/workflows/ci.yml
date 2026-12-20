@@ -1,0 +1,108 @@
+name: CI — tests, Web, APK
+on:
+  push: { branches: [main] }
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+
+      - name: Générer les dossiers android/ et web/
+        run: |
+          flutter create --platforms=android,web --org cash.katkob --project-name katkob /tmp/scaffold
+          cp -r /tmp/scaffold/android /tmp/scaffold/web .
+          python3 tools/patch_android.py
+          pip install pillow
+          python3 tools/make_icons.py
+      - run: flutter pub get
+      - name: Tests unitaires
+        run: flutter test
+      - name: Build Web
+        run: >
+          flutter build web --release
+          --base-href "${{ vars.WEB_BASE_HREF || format('/{0}/', github.event.repository.name) }}"
+          --dart-define=SUPABASE_URL=${{ secrets.SUPABASE_URL }}
+          --dart-define=SUPABASE_ANON_KEY=${{ secrets.SUPABASE_ANON_KEY }}
+      - name: Écran de chargement du site
+        run: python3 tools/add_splash.py
+      - uses: actions/upload-artifact@v4
+        with: { name: katkob-web, path: build/web }
+      - name: Préparer GitHub Pages
+        if: github.ref == 'refs/heads/main'
+        run: |
+          [ -n "${{ vars.CUSTOM_DOMAIN }}" ] && echo "${{ vars.CUSTOM_DOMAIN }}" > build/web/CNAME || true
+      - uses: actions/upload-pages-artifact@v3
+        if: github.ref == 'refs/heads/main'
+        with: { path: build/web }
+      - name: Build APK (release) — 3 essais, n'empêche pas la publication du site
+        id: apk
+        continue-on-error: true
+        run: |
+          n=0
+          until flutter build apk --release --dart-define=SUPABASE_URL=${{ secrets.SUPABASE_URL }} --dart-define=SUPABASE_ANON_KEY=${{ secrets.SUPABASE_ANON_KEY }}; do
+            n=$((n+1))
+            if [ "$n" -ge 3 ]; then exit 1; fi
+            echo "Tentative $n échouée (réseau), nouvel essai dans 90 secondes"
+            sleep 90
+          done
+      - name: Build AAB (release) — 3 essais, n'empêche pas la publication du site
+        id: aab
+        continue-on-error: true
+        run: |
+          n=0
+          until flutter build appbundle --release --dart-define=SUPABASE_URL=${{ secrets.SUPABASE_URL }} --dart-define=SUPABASE_ANON_KEY=${{ secrets.SUPABASE_ANON_KEY }}; do
+            n=$((n+1))
+            if [ "$n" -ge 3 ]; then exit 1; fi
+            echo "Tentative $n échouée (réseau), nouvel essai dans 90 secondes"
+            sleep 90
+          done
+
+      - name: Signer avec la clé de production (si les secrets existent)
+        if: steps.apk.outcome == 'success' && steps.aab.outcome == 'success'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > /tmp/release.jks
+            APKSIGNER=$(ls $ANDROID_HOME/build-tools/*/apksigner | sort | tail -1)
+            cp build/app/outputs/flutter-apk/app-release.apk build/katkob-release-signed.apk
+            $APKSIGNER sign --ks /tmp/release.jks --ks-key-alias "$KEY_ALIAS" --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD build/katkob-release-signed.apk
+            cp build/app/outputs/bundle/release/app-release.aab build/katkob-release-signed.aab
+            jarsigner -keystore /tmp/release.jks -storepass "$KEYSTORE_PASSWORD" build/katkob-release-signed.aab "$KEY_ALIAS"
+            rm /tmp/release.jks
+          else
+            cp build/app/outputs/flutter-apk/app-release.apk build/katkob-release-debugkey.apk
+            echo "Pas de keystore: APK signé avec la clé de debug (installable, non publiable sur le Play Store)."
+          fi
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: katkob-android
+          path: |
+            build/katkob-release-signed.apk
+            build/katkob-release-signed.aab
+            build/katkob-release-debugkey.apk
+          if-no-files-found: warn
+      - name: Avertissement Android
+        if: steps.apk.outcome != 'success' || steps.aab.outcome != 'success'
+        run: echo "::warning::Le build Android a échoué (réseau ou configuration). Le site web est quand même publié."
+
+  deploy-pages:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions: { pages: write, id-token: write }
+    environment: { name: github-pages, url: "${{ steps.d.outputs.page_url }}" }
+    steps:
+      - id: d
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,44 @@
+
+name: Déployer les Edge Functions Supabase
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'supabase/functions/**'
+      - 'supabase/config.toml'
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v4
+
+      - name: Vérifier les secrets GitHub
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+        run: |
+          [ -n "$SUPABASE_ACCESS_TOKEN" ] || { echo "::error::Secret SUPABASE_ACCESS_TOKEN manquant"; exit 1; }
+          [ -n "$SUPABASE_PROJECT_REF" ] || { echo "::error::Secret SUPABASE_PROJECT_REF manquant"; exit 1; }
+          case "$SUPABASE_ACCESS_TOKEN" in sbp_*) ;; *) echo "::error::SUPABASE_ACCESS_TOKEN doit être un Personal Access Token (sbp_...), pas une clé anon/service_role"; exit 1;; esac
+          [ "${#SUPABASE_PROJECT_REF}" -eq 20 ] || { echo "::error::SUPABASE_PROJECT_REF doit contenir exactement la référence du projet (20 caractères), pas l'URL"; exit 1; }
+
+      - name: Installer Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Déployer toutes les Edge Functions
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+        run: |
+          supabase functions deploy --yes --project-ref "$SUPABASE_PROJECT_REF"
+
+          for f in gateway-webhook card-issuer-webhook process-pending business-api; do
+            supabase functions deploy "$f" --yes --no-verify-jwt --project-ref "$SUPABASE_PROJECT_REF"
+          done
