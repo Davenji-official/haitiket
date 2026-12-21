@@ -38,3 +38,8 @@ Revenus réels de la plateforme : je ne les connais pas (pas d'accès à votre b
 - Publication Bazar : règles produits réécrites (0077). Si l'erreur « row-level security » persiste : exécuter `docs/DIAGNOSTIC_BAZAR.sql` et envoyer le résultat.
 - Android : erreur `compileSdk 36` (file_picker compilé en android-34) corrigée dans le workflow par un script d'initialisation Gradle.
 - Plop Plop : la seule modification de V85 est la liste des moyens de dépôt (celle que le serveur Plop Plop autorise). La carte nécessite l'activation de « carte » par Plop Plop sur votre compte marchand.
+
+## V85c
+- Exécuter `0078_v85c_bazar_personal_shop_reactivate.sql` (après 0077) et redéployer `plopplop-wallet`.
+- Bazar « row-level security … products » : la boutique personnelle Bazar n'était plus « active » ; elle est réactivée automatiquement (0078).
+- Plop Plop : « Paye pou mwen » / « Autre moyen » sont refusés par l'API (valeurs valides : moncash, moncash_ussd, natcash, natcash_ussd, kashpaw, carte, all). Retirés. La carte reste cachée tant que Plop Plop ne l'autorise pas ; une fois activée, ajouter `--dart-define=ENABLE_CARD=true` au build.
