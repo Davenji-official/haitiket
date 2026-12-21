@@ -14,3 +14,8 @@
 ## À savoir
 - Une commande Bazar n'est plus proposée aux livreurs : remise en main propre ou livraison organisée par le vendeur.
 - Cartes : déjà en place = Mapbox → OSRM → OpenRouteService, satellite Esri sans clé, itinéraires temps réel. NON fait : MapLibre GL / bâtiments 3D vectoriels (plugin natif trop risqué sans compilateur).
+
+## V87 — Forfait Bazar
+- Exécuter `supabase/migrations/0080_v87_bazar_pass_one_payment.sql` (après 0079).
+- 2 USD (`bazar_fee_usd`) = UN forfait par personne, 14 jours, jusqu'à 10 annonces. Forfait actif = publier une nouvelle annonce est gratuit. À l'expiration, un seul paiement réactive toutes les annonces publiées.
+- Les personnes qui avaient déjà des annonces payées encore valides sont reprises sans repayer.
