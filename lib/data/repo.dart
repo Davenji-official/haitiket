@@ -223,6 +223,7 @@ String friendlyError(Object? e) {
       'bazar_payment_required': "Paiement de l'annonce Bazar requis : payez les frais depuis votre portefeuille USD avant de la publier.",
       'personal_shop_marketplace_forbidden': "Un compte Bazar ne peut publier que dans le Bazar. Ouvrez une boutique professionnelle pour la Marketplace.",
       'identity_back_required': "Ajoutez aussi le VERSO de votre pièce (CIN/NINU et permis : recto et verso ; passeport : recto seulement).",
+      'bazar_limit_reached': "Limite de 10 annonces Bazar atteinte : supprimez une annonce ou ouvrez une boutique professionnelle dans le Marketplace.",
       'display_name_taken': "Ce nom est déjà utilisé par un autre compte. Choisissez un nom disponible.",
     });
     final hit = known[m.trim()];
@@ -257,7 +258,18 @@ class Repo {
     if (minMinor != null) f = f.gte('price_minor', minMinor);
     if (maxMinor != null) f = f.lte('price_minor', maxMinor);
     if (shopId != null) f = f.eq('shop_id', shopId);
-    if (source != null) f = f.eq('source', source);
+    if (source == 'bazar' && shopId == null) {
+      // Le Bazar = annonces de particuliers + la boutique officielle HAITIKET (seule présente dans les deux espaces).
+      String? officialId;
+      try {
+        final o = await _c.from('shops').select('id').eq('is_official', true).eq('status', 'active').limit(1);
+        final l = List<Map<String, dynamic>>.from(o);
+        if (l.isNotEmpty) officialId = '${l.first['id']}';
+      } catch (_) {}
+      f = officialId == null ? f.eq('source', 'bazar') : f.or('source.eq.bazar,shop_id.eq.$officialId');
+    } else if (source != null) {
+      f = f.eq('source', source);
+    }
     if (audience != null) f = f.contains('audiences', [audience]);
     final rows = switch (sort) {
       'price_asc' => await f.order('is_featured', ascending: false).order('price_minor', ascending: true).limit(limit),
@@ -484,7 +496,7 @@ class Repo {
     if (!Config.configured || query.trim().length < 2) return [];
     final q = query.trim().replaceAll(RegExp(r'[%,()]'), ' ');
     final rows = await _c.from('shops').select('id,name,city,kind,logo_url,slogan,is_official,official_badge_label,verified_at')
-      .eq('status', 'active').ilike('name', '%$q%').order('name').limit(limit);
+      .eq('status', 'active').neq('kind', 'personal').ilike('name', '%$q%').order('name').limit(limit);
     return List<Map<String, dynamic>>.from(rows);
   }
 
@@ -1220,7 +1232,7 @@ class Repo {
   static Future<Map<String, dynamic>?> myCourierApplication() async {
     final u = currentUser();
     if (u == null) return null;
-    final rows = await _c.from('courier_applications').select('status,transport,zone,verified_at').eq('user_id', u.id).order('created_at', ascending: false).limit(1);
+    final rows = await _c.from('courier_applications').select('status,transport,transports,zone,verified_at').eq('user_id', u.id).order('created_at', ascending: false).limit(1);
     final l = List<Map<String, dynamic>>.from(rows);
     return l.isEmpty ? null : l.first;
   }
@@ -1552,6 +1564,17 @@ class Repo {
     final r = await _c.rpc('pay_shop_plan_from_wallet', params: {'p_shop': shopId, 'p_period': period});
     if (r is! Map) throw StateError('Réponse de paiement abonnement invalide.');
     return Map<String, dynamic>.from(r);
+  }
+
+  /// Crée (ou recrée après fermeture) l'espace Bazar avec le NOM choisi par le particulier.
+  static Future<String> ensurePersonalShopNamed(String city, String name) async {
+    await ensureShopNameFree(name);
+    final r = await _c.rpc('ensure_personal_shop_v86', params: {'p_city': city, 'p_name': name});
+    return r as String;
+  }
+
+  static Future<void> updateMyCourierTransports(List<String> transports) async {
+    await _c.rpc('update_my_courier_transports_v86', params: {'p_transports': transports});
   }
 
   static Future<String> ensurePersonalShop(String city) async {
