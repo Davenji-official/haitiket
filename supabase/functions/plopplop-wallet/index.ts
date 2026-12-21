@@ -180,9 +180,9 @@ Deno.serve(async (req: Request) => {
         "natcash",
         "natcash_ussd",
         "kashpaw",
-        "paye_pou_mwen",
-        "autre_paieme", // libellé exact renvoyé par Plop Plop pour ce marchand
-        // « carte » et « all » ne sont PAS autorisés pour ce marchand : à activer côté Plop Plop avant de les rouvrir.
+        // Valeurs acceptées par l'API Plop Plop. « carte » et « all » ne marchent que si Plop Plop les autorise pour votre marchand.
+        "carte",
+        "all",
       ];
 
       if (!allowedMethods.includes(method)) {
