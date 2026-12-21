@@ -393,7 +393,7 @@ class _SupportState extends State<SupportScreen> {
   Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(18), children: [
         MascotHeader(mascot: Mascot.support, title: tr('Support'), subtitle: 'Une question ? Notre équipe vous répond.'),
         const ExpansionTile(title: Text('Comment fonctionne le paiement ?', style: TextStyle(fontWeight: FontWeight.w700)), children: [Padding(padding: EdgeInsets.all(14), child: Text("Le paiement en ligne sera activé dès qu'un prestataire sera connecté. Jusqu'là, les commandes restent en attente de paiement."))]),
-        const ExpansionTile(title: Text('Combien coûte vendre ?', style: TextStyle(fontWeight: FontWeight.w700)), children: [Padding(padding: EdgeInsets.all(14), child: Text("Bazar : 2 USD pour 14 jours. Boutique professionnelle : 20 USD par mois. Commission de 2 % sur les ventes."))]),
+        const ExpansionTile(title: Text('Combien coûte vendre ?', style: TextStyle(fontWeight: FontWeight.w700)), children: [Padding(padding: EdgeInsets.all(14), child: Text("Bazar : 2 USD pour 14 jours, qui couvrent jusqu'à 10 annonces (un seul paiement). Boutique professionnelle : 20 USD par mois ou 200 USD par an. Commission de 2 % sur les ventes."))]),
         const ExpansionTile(title: Text('Comment devenir livreur ?', style: TextStyle(fontWeight: FontWeight.w700)), children: [Padding(padding: EdgeInsets.all(14), child: Text("Déposez votre candidature dans HAITIKET Network. Elle est vérifiée avant l'accès aux missions."))]),
         const SizedBox(height: 18),
         if (currentUser() == null || !Config.configured)

@@ -17,6 +17,7 @@ import 'map_screen.dart';
 import '../i18n.dart';
 import 'package:geolocator/geolocator.dart' show Position;
 import 'widgets.dart';
+import 'courier_transports.dart';
 import 'mascot.dart';
 
 Widget _promo(BuildContext context, String title, String text, String cta, IconData icon, VoidCallback onTap) => Container(
@@ -247,7 +248,7 @@ class _BazarState extends State<BazarScreen> {
         child: ListView(padding: const EdgeInsets.all(18), children: [
           MascotHeader(mascot: Mascot.bazar, title: 'Bazar', subtitle: 'Achetez et vendez entre particuliers : paiement et livraison HAITIKET comme en boutique.', action: _mapButton(context, 'personal')),
           const SizedBox(height: 8),
-          _promo(context, tr('Vous êtes particulier ?'), 'Publiez votre article : 2 USD pour 14 jours, sans boutique professionnelle.', tr('Publier une annonce'), Icons.local_offer, () => startBazarListing(context)),
+          _promo(context, tr('Vous êtes particulier ?'), 'Publiez vos articles : 2 USD pour 14 jours couvrent jusqu’à 10 annonces, sans boutique professionnelle.', tr('Publier une annonce'), Icons.local_offer, () => startBazarListing(context)),
           Align(alignment: Alignment.centerRight, child: FilterChip(avatar: const Icon(Icons.near_me, size: 18), label: Text(tr('Près de moi')), selected: nearby, onSelected: toggleNearby)),
           const SizedBox(height: 12),
           if (!Config.configured)
@@ -284,6 +285,8 @@ class _NetworkState extends State<NetworkScreen> {
   String? identityPath, identityBackPath, birthCertificatePath, guardianDocumentPath, recentPhotoPath;
   bool get needsBack => documentType == 'cin_ninu' || documentType == 'drivers_license';
   final guardianName = TextEditingController();
+  late Future<List<dynamic>> statusF = _loadStatus();
+  Future<List<dynamic>> _loadStatus() => Future.wait<dynamic>([Repo.myIdentityStatus(), Repo.myCourierApplication()]);
   int? get calculatedAge {
     if (birthDate == null) return null;
     final now = DateTime.now();
@@ -324,7 +327,7 @@ class _NetworkState extends State<NetworkScreen> {
       await Repo.submitIdentityVerification(dateOfBirth: birthDate!, documentType: age >= 18 ? documentType : 'minor_guardian',
         identityDocumentPath: identityPath, identityDocumentBackPath: needsBack ? identityBackPath : null, birthCertificatePath: birthCertificatePath, guardianName: guardianName.text.trim(),
         guardianDateOfBirth: guardianBirthDate, guardianDocumentPath: guardianDocumentPath, recentPhotoPath: recentPhotoPath!);
-      if (mounted) { setState(() => kycSubmitted = true); toast(context, 'Dossier KYC envoyé à l’administration pour vérification.'); }
+      if (mounted) { setState(() { kycSubmitted = true; statusF = _loadStatus(); }); toast(context, 'Dossier KYC envoyé à l’administration pour vérification.'); }
     } catch (e) { if (mounted) toast(context, Repo.err(e)); }
     if (mounted) setState(() => kycBusy = false);
   }
@@ -334,7 +337,7 @@ class _NetworkState extends State<NetworkScreen> {
     setState(() => busy = true);
     try {
       await Repo.applyCourier(name.text.trim(), phone.text.trim(), transport, zone.text.trim());
-      if (mounted) toast(context, 'Candidature envoyée. Vous serez contacté après vérification.');
+      if (mounted) { setState(() => statusF = _loadStatus()); toast(context, 'Candidature envoyée. Vous serez contacté après vérification.'); }
     } catch (e) {
       if (mounted) toast(context, '$e');
     }
@@ -342,9 +345,20 @@ class _NetworkState extends State<NetworkScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(18), children: [
+  Widget build(BuildContext context) => FutureBuilder<List<dynamic>>(
+        future: statusF,
+        builder: (_, snap) {
+          final kyc = (snap.data != null && snap.data!.isNotEmpty) ? snap.data![0] as String? : null;
+          final app = (snap.data != null && snap.data!.length > 1) ? snap.data![1] as Map<String, dynamic>? : null;
+          return form(kyc, app);
+        },
+      );
+
+  Widget form(String? kycStatus, Map<String, dynamic>? courierApp) => ListView(padding: const EdgeInsets.all(18), children: [
         MascotHeader(mascot: widget.kycOnly ? Mascot.profile : Mascot.orders, title: widget.kycOnly ? 'Vérification d’identité' : 'HAITIKET Network', subtitle: widget.kycOnly ? 'Une seule fois : elle débloque la vente (boutique ou Bazar) et protège acheteurs et vendeurs.' : 'Devenez livreur indépendant. Chaque mission affiche votre rémunération avant acceptation.'),
-        if (!widget.kycOnly) ...[
+        if (!widget.kycOnly && courierApp?['status'] == 'approved') CourierTransportsCard(application: courierApp!, onSaved: () => setState(() => statusF = _loadStatus())),
+        if (!widget.kycOnly && courierApp != null && courierApp['status'] != 'approved' && courierApp['status'] != 'rejected') Container(margin: const EdgeInsets.only(bottom: 8), padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: C.tint, borderRadius: BorderRadius.circular(16)), child: const Text('Candidature livreur envoyée : en cours d’examen par l’administration. Inutile de la renvoyer.', style: TextStyle(fontWeight: FontWeight.w700))),
+        if (!widget.kycOnly && (courierApp == null || courierApp['status'] == 'rejected')) ...[
         Field(name, 'Nom complet'),
         Field(phone, 'Téléphone', type: TextInputType.phone),
         DropdownButtonFormField<String>(
@@ -362,6 +376,8 @@ class _NetworkState extends State<NetworkScreen> {
         const SizedBox(height: 12),
         Field(zone, "Zone d'activité (ex. Delmas)"),
         ],
+        if (kycStatus == 'approved' || kycStatus == 'pending') Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: Row(children: [Icon(kycStatus == 'approved' ? Icons.verified_user : Icons.hourglass_top, color: C.green), const SizedBox(width: 8), Expanded(child: Text(kycStatus == 'approved' ? 'Vérification d’identité : approuvée ✓ (rien à renvoyer)' : 'Vérification d’identité : dossier en cours d’examen (rien à renvoyer)', style: const TextStyle(fontWeight: FontWeight.w800)))]))
+        else ...[
         const SizedBox(height: 20),
         Text('Vérification d’identité KYC', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: C.ink)),
         Text(widget.kycOnly ? 'Obligatoire pour ouvrir une boutique ou publier au Bazar. Les documents sont privés et examinés par l’administration.' : 'Obligatoire avant l’approbation comme livreur et pour obtenir le badge de boutique vérifiée. Les documents sont privés et examinés par l’administration.'),
@@ -380,7 +396,8 @@ class _NetworkState extends State<NetworkScreen> {
         ],
         OutlinedButton.icon(onPressed: () async { try { final p = await pickKycImage('photo_recente', camera: true); if (p != null) setState(() => recentPhotoPath = p); } catch (e) { if (mounted) toast(context, Repo.err(e)); } }, icon: const Icon(Icons.camera_alt_outlined), label: Text(recentPhotoPath == null ? 'Prendre une photo récente de moi' : 'Photo récente ajoutée ✓')),
         FilledButton.tonal(onPressed: kycBusy || kycSubmitted ? null : submitKyc, child: Text(kycSubmitted ? 'Dossier KYC envoyé' : kycBusy ? 'Envoi du dossier…' : 'Envoyer le dossier KYC à l’administration')),
-        if (!widget.kycOnly) ...[
+        ],
+        if (!widget.kycOnly && (courierApp == null || courierApp['status'] == 'rejected')) ...[
           const SizedBox(height: 12),
           FilledButton(onPressed: busy ? null : submit, child: Text(busy ? 'Envoi…' : 'Envoyer ma candidature')),
           const SizedBox(height: 16),

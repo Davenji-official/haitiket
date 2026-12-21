@@ -441,9 +441,11 @@ Future<void> startBazarListing(BuildContext context) async {
       shopId = mine.first['id'] as String;
     } else {
       if (!context.mounted) return;
+      final bazarName = await askText(context, 'Nom de votre Bazar', hint: 'ex. Bazar de Marie (nom unique)');
+      if (bazarName == null || bazarName.trim().length < 2 || !context.mounted) return;
       final city = await askText(context, 'Votre ville', hint: 'ex. Delmas');
       if (city == null || city.isEmpty) return;
-      shopId = await Repo.ensurePersonalShop(city);
+      shopId = await Repo.ensurePersonalShopNamed(city, bazarName.trim());
       if (!context.mounted) return;
       final share = await showDialog<bool>(
         context: context,
@@ -470,7 +472,7 @@ Future<void> startBazarListing(BuildContext context) async {
       context: context,
       builder: (d) => AlertDialog(
         title: const Text('Annonce enregistrée'),
-        content: Text('Pour la publier pendant 14 jours : ${usdFeeText(fq, '2')}, débité du portefeuille USD.\nVous pouvez aussi payer plus tard depuis « Espace vendeur ».'),
+        content: Text('Forfait Bazar : ${usdFeeText(fq, '2')} pour 14 jours, qui couvrent jusqu’à 10 annonces (une seule fois, pas par annonce). Si votre forfait est déjà actif, la publication est gratuite.\nVous pouvez aussi payer plus tard depuis « Espace vendeur ».'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Plus tard')),
           if (fq != null) FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Payer maintenant')),

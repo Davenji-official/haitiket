@@ -332,6 +332,9 @@ class _ProductDetailState extends State<ProductDetailScreen> {
           },
         ),
         const SizedBox(height: 12),
+        if (bazar)
+          Row(children: [Icon(Icons.person_outline, color: C.muted, size: 20), const SizedBox(width: 6), Text('Annonce d’un particulier (Bazar)', style: TextStyle(color: C.muted, fontWeight: FontWeight.w700))])
+        else
         Pressable(
           onTap: () {
             if (shopId != null) Navigator.of(context).push(MaterialPageRoute(builder: (_) => ShopScreen(shopId)));

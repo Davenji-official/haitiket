@@ -23,7 +23,7 @@ class LegalScreen extends StatelessWidget {
           h("Conditions d'utilisation"),
           p("HAITIKET met en relation des acheteurs, des vendeurs (boutiques professionnelles et particuliers du Bazar) et des livreurs en Haïti. Vous vous engagez à fournir des informations exactes, à ne proposer que des articles autorisés et à respecter les autres utilisateurs."),
           h('Tarifs'),
-          p("Annonce Bazar : 2 USD pour 14 jours, renouvelable ; sans renouvellement l'annonce est bloquée puis supprimée après 30 jours. Boutique professionnelle : 20 USD par mois. Commission de 2 % sur les ventes. Les frais de livraison sont affichés avant la confirmation de la commande."),
+          p("Forfait Bazar : 2 USD pour 14 jours, qui couvrent jusqu'à 10 annonces, renouvelable ; sans renouvellement l'annonce est bloquée puis supprimée après 30 jours. Boutique professionnelle : 20 USD par mois. Commission de 2 % sur les ventes. Les frais de livraison sont affichés avant la confirmation de la commande."),
           h('Paiements'),
           p("Les achats de commandes utilisent le portefeuille interne HAITIKET dans la devise de la commande (HTG ou USD). Plop Plop est utilisé pour les opérations externes de recharge et de retrait. Les autres frais sont en cours de migration et ne doivent pas être considérés comme entièrement intégrés au portefeuille interne."),
           h('Litiges'),

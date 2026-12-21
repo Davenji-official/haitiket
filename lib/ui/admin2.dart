@@ -355,7 +355,7 @@ class _SettingsState extends State<AdminSettingsTab> {
     ['usd_htg_withdraw_rate', 'Taux USD → HTG pour les retraits', 'Taux appliqué quand un utilisateur retire des USD vers MonCash/NatCash en HTG. Peut être différent du taux de recharge. Ex. 128.0'],
     ['shop_fee_usd', 'Abonnement boutique pro (USD / 30 jours)', 'Tarif par défaut : 20 USD. Le paiement doit être confirmé côté serveur avant activation.'],
     ['shop_fee_yearly_usd', 'Abonnement boutique pro (USD / 365 jours)', 'Tarif par défaut : 200 USD. Le paiement doit être confirmé côté serveur avant activation.'],
-    ['bazar_fee_usd', 'Frais de publication Bazar (USD / 14 jours)', 'Tarif par défaut : 2 USD. Le paiement doit être confirmé côté serveur avant publication.'],
+    ['bazar_fee_usd', 'Forfait Bazar (USD / 14 jours, jusqu’à 10 annonces)', 'Tarif par défaut : 2 USD par personne, pas par annonce. Le paiement doit être confirmé côté serveur avant publication.'],
     ['payment_provider', 'Prestataire de paiement sélectionné', 'Plop Plop sert aux mouvements externes de recharge/retrait. Les commandes, abonnements, annonces Bazar et ajustements de livraison utilisent les portefeuilles internes selon les fonctions disponibles.'],
     ['late_delivery_hours', 'Délai maximum de livraison (heures)', 'Au-delà, le client peut être remboursé automatiquement dans son portefeuille. Défaut : 72. Le retard de trafic déclaré par le livreur s\'ajoute.'],
     ['late_pickup_hours', 'Délai maximum de retrait en boutique (heures)', 'Délai pour préparer et remettre une commande à retirer. Défaut : 96.'],

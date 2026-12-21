@@ -15,8 +15,9 @@ import 'mascot.dart';
 /// Paiement Bazar par portefeuille interne USD, sans redirection vers un prestataire externe.
 Future<void> payBazarFromWallet(BuildContext context, String productId) async {
   try {
-    await Repo.payBazarListingFromWallet(productId);
-    if (context.mounted) toast(context, 'Annonce payée en USD et publiée pour 14 jours.');
+    final r = await Repo.payBazarListingFromWallet(productId);
+    final free = r is Map && r['free_with_pass'] == true;
+    if (context.mounted) toast(context, free ? 'Annonce publiée : votre forfait Bazar est actif, aucun frais supplémentaire.' : 'Forfait Bazar payé (USD) : toutes vos annonces (10 maximum) sont publiées pour 14 jours.');
   } catch (e) {
     if (context.mounted) toast(context, Repo.err(e));
   }

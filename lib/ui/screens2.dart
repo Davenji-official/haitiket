@@ -914,6 +914,10 @@ class _ShopPanelState extends State<ShopPanel> {
   late final Future<List<Map<String, dynamic>>> cats = Repo.categories();
   bool get personal => widget.shop['kind'] == 'personal';
   bool get official => widget.shop['is_official'] == true;
+  bool get planValid {
+    final u = widget.shop['plan_paid_until'] as String?;
+    return u != null && DateTime.tryParse(u)?.isAfter(DateTime.now()) == true;
+  }
 
   bool paidOk(Map<String, dynamic> p) {
     final pu = p['paid_until'] as String?;
@@ -933,6 +937,112 @@ class _ShopPanelState extends State<ShopPanel> {
         products = Repo.shopProducts(widget.shop['id'] as String);
         orders = Repo.shopOrders(widget.shop['id'] as String);
       });
+
+  Widget productGrid(List<Map<String, dynamic>> items) {
+    if (items.isEmpty) return Text(personal ? 'Aucune annonce pour le moment.' : 'Aucun produit.', style: TextStyle(color: C.muted));
+    return GridView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 240, mainAxisSpacing: 12, crossAxisSpacing: 12, mainAxisExtent: 338),
+      itemCount: items.length,
+      itemBuilder: (_, i) => productTile(items[i]),
+    );
+  }
+
+  Widget productTile(Map<String, dynamic> p) {
+    final img = p['image_url'] as String?;
+    final published = p['status'] == 'published';
+    final unpaid = p['source'] == 'bazar' && !paidOk(p);
+    final hasVariants = ((p['product_variants'] as List?) ?? const []).isNotEmpty;
+    final stock = (p['stock'] as num?)?.toInt() ?? 0;
+    final badgeColor = unpaid ? C.terracotta : (published ? C.green : Colors.black54);
+    final badgeText = unpaid ? 'Non payé' : (published ? 'Publié' : 'Masqué');
+    return Container(
+      decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(16), border: Border.all(color: C.line)),
+      clipBehavior: Clip.antiAlias,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        SizedBox(
+          height: 160,
+          width: double.infinity,
+          child: Stack(fit: StackFit.expand, children: [
+            if (img != null && img.isNotEmpty)
+              Image.network(img, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(color: C.mint, child: Icon(Icons.image_not_supported_outlined, color: C.muted)))
+            else
+              Container(color: C.mint, child: Icon(Icons.image_outlined, color: C.muted, size: 40)),
+            Positioned(
+              left: 8,
+              top: 8,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(color: badgeColor, borderRadius: BorderRadius.circular(20)),
+                child: Text(badgeText, style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800)),
+              ),
+            ),
+          ]),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('${p['name']}', maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w800, color: C.ink)),
+            const SizedBox(height: 2),
+            Text(money(p['price_minor'] as num, p['currency'] as String), style: TextStyle(fontWeight: FontWeight.w900, color: C.green)),
+            Text(
+              p['source'] == 'bazar' ? (paidOk(p) ? 'Payé jusqu’au ${(p['paid_until'] as String).substring(0, 10)}' : 'Paiement requis pour publier') : 'Stock : $stock',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: unpaid ? C.terracotta : C.muted, fontSize: 12),
+            ),
+          ]),
+        ),
+        const Spacer(),
+        if (unpaid)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 0, 8, 0),
+            child: SizedBox(width: double.infinity, child: FilledButton(onPressed: () async { await payBazarFromWallet(context, p['id'] as String); reload(); }, child: const Text('Payer et publier'))),
+          ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 0, 4, 4),
+          child: Row(children: [
+            if (!hasVariants) ...[
+              IconButton(visualDensity: VisualDensity.compact, onPressed: stock > 0 ? () => patch(p['id'] as String, {'stock': stock - 1}) : null, icon: const Icon(Icons.remove_circle_outline)),
+              Text('$stock', style: const TextStyle(fontWeight: FontWeight.w800)),
+              IconButton(visualDensity: VisualDensity.compact, onPressed: () => patch(p['id'] as String, {'stock': stock + 1}), icon: const Icon(Icons.add_circle_outline)),
+            ],
+            const Spacer(),
+            if (!unpaid) Switch(value: published, onChanged: (v) => patch(p['id'] as String, {'status': v ? 'published' : 'paused'})),
+            PopupMenuButton<String>(
+              onSelected: (v) async {
+                if (v == 'edit') {
+                  await editProduct(p);
+                } else if (v == 'delete') {
+                  await removeProduct(p);
+                } else if (v == 'wholesale') {
+                  await configureWholesale(p);
+                } else if (v == 'variants') {
+                  await variantStockDialog(context, p);
+                  reload();
+                } else if (v == 'feature') {
+                  try {
+                    await Repo.adminSetOfficialProductFeatured(p['id'] as String, p['is_featured'] != true);
+                    reload();
+                  } catch (e) {
+                    if (mounted) toast(context, Repo.err(e));
+                  }
+                }
+              },
+              itemBuilder: (_) => [
+                const PopupMenuItem(value: 'edit', child: Text('Modifier')),
+                if (hasVariants) const PopupMenuItem(value: 'variants', child: Text('Stock par variante')),
+                if (!personal && !official) PopupMenuItem(value: 'wholesale', child: Text(p['wholesale_enabled'] == true ? 'Modifier l’offre de gros' : 'Proposer un prix de gros')),
+                if (official) PopupMenuItem(value: 'feature', child: Text(p['is_featured'] == true ? 'Retirer de la mise en avant' : 'Mettre en avant')),
+                const PopupMenuItem(value: 'delete', child: Text('Supprimer')),
+              ],
+            ),
+          ]),
+        ),
+      ]),
+    );
+  }
 
   Future<void> add() async {
     final p = double.tryParse(price.text.replaceAll(',', '.'));
@@ -1344,18 +1454,34 @@ class _ShopPanelState extends State<ShopPanel> {
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [Flexible(child: Text('${widget.shop['name']}', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: C.ink))), if (widget.shop['verified_at'] != null) const Padding(padding: EdgeInsets.only(left: 8), child: Chip(avatar: Icon(Icons.verified, size: 16, color: Colors.blue), label: Text('Boutique vérifiée'), visualDensity: VisualDensity.compact))]),
+          Row(children: [Flexible(child: Text('${widget.shop['name']}', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: C.ink))), if (widget.shop['verified_at'] != null && !personal) const Padding(padding: EdgeInsets.only(left: 8), child: Chip(avatar: Icon(Icons.verified, size: 16, color: Colors.blue), label: Text('Boutique vérifiée'), visualDensity: VisualDensity.compact))]),
           Text(
-            {'active': 'Boutique active', 'pending': 'En attente de vérification', 'draft': 'Brouillon', 'suspended': widget.shop['deletion_review_status'] == 'pending_admin' || widget.shop['deletion_review_status'] == 'approved' ? 'Suppression demandée : en examen par l’administration (délai minimal de 30 jours). Votre boutique reste suspendue.' : 'Boutique suspendue.', 'closed': 'Boutique fermée définitivement'}[widget.shop['status']] ?? 'Statut : ${widget.shop['status']}',
+            {'active': personal ? 'Espace Bazar actif · particulier (sans page boutique, sans badge)' : 'Boutique active', 'pending': 'En attente de vérification', 'draft': 'Brouillon', 'suspended': widget.shop['deletion_review_status'] == 'pending_admin' || widget.shop['deletion_review_status'] == 'approved' ? 'Suppression demandée : en examen par l’administration (délai minimal de 30 jours). Votre boutique reste suspendue.' : 'Boutique suspendue.', 'closed': 'Boutique fermée définitivement'}[widget.shop['status']] ?? 'Statut : ${widget.shop['status']}',
             style: TextStyle(color: active ? C.green : C.terracotta, fontWeight: FontWeight.w700),
           ),
-          if (active) SellerDeliverySettingsCard(shopId: '${widget.shop['id']}'),
-          if (active) SellerUsdRateCard(shopId: '${widget.shop['id']}'),
-          if (active) AttachedCouriersCard(shopId: '${widget.shop['id']}'),
+          if (!personal && !official && active && !planValid)
+            Container(
+              margin: const EdgeInsets.only(top: 12),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(color: const Color(0xFFFDECEA), borderRadius: BorderRadius.circular(16), border: Border.all(color: const Color(0xFFB3261E), width: 2)),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: const [
+                  Icon(Icons.lock_outline, color: Color(0xFFB3261E)),
+                  SizedBox(width: 8),
+                  Expanded(child: Text('Abonnement requis pour publier', style: TextStyle(fontWeight: FontWeight.w900, color: Color(0xFFB3261E), fontSize: 16))),
+                ]),
+                const SizedBox(height: 4),
+                const Text('Vos produits ne sont pas visibles des clients tant que l’abonnement (mensuel ou annuel) n’est pas payé. Payez-le ci-dessous pour commencer à publier.', style: TextStyle(color: Colors.black87)),
+              ]),
+            ),
+          if (!personal && !official && active && widget.shop['deletion_review_status'] != 'pending_admin' && widget.shop['deletion_review_status'] != 'approved') PlanCard(shop: widget.shop),
+          if (active && !personal) SellerDeliverySettingsCard(shopId: '${widget.shop['id']}'),
+          if (active && !personal) SellerUsdRateCard(shopId: '${widget.shop['id']}'),
+          if (active && !personal) AttachedCouriersCard(shopId: '${widget.shop['id']}'),
           if (!official && widget.shop['status'] != 'closed') Wrap(spacing: 8, runSpacing: 4, children: [
             OutlinedButton.icon(onPressed: () => manageShop('rename'), icon: const Icon(Icons.edit_outlined), label: const Text('Modifier le nom')),
             if (widget.shop['status'] == 'active') OutlinedButton.icon(onPressed: () => manageShop('suspend'), icon: const Icon(Icons.pause_circle_outline), label: const Text('Suspendre')),
-            if (widget.shop['status'] != 'closed') TextButton.icon(onPressed: () => manageShop('close'), icon: const Icon(Icons.store_mall_directory_outlined), label: const Text('Fermer définitivement')),
+            if (widget.shop['status'] != 'closed') TextButton.icon(onPressed: () => manageShop('close'), icon: const Icon(Icons.store_mall_directory_outlined), label: Text(personal ? 'Fermer mon Bazar' : 'Fermer définitivement')),
           ]),
           if (!official && widget.shop['status'] == 'suspended' && widget.shop['deletion_review_status'] != 'pending_admin' && widget.shop['deletion_review_status'] != 'approved')
             Padding(
@@ -1366,7 +1492,6 @@ class _ShopPanelState extends State<ShopPanel> {
               ]),
             ),
           if (widget.shop['status'] == 'closed') const Text('Boutique fermée définitivement — historique conservé.', style: TextStyle(color: C.terracotta, fontWeight: FontWeight.w700)),
-          if (!personal && !official && widget.shop['status'] == 'active' && widget.shop['deletion_review_status'] != 'pending_admin' && widget.shop['deletion_review_status'] != 'approved') PlanCard(shop: widget.shop),
           if (official) ListTile(contentPadding: EdgeInsets.zero, leading: Icon(Icons.verified, color: C.green), title: Text('Boutique officielle HAITIKET', style: TextStyle(fontWeight: FontWeight.w800)), subtitle: Text('Abonnement vendeur non requis.')),
           if (!personal && active) BrandingEditor(shop: widget.shop),
           if (active)
@@ -1415,7 +1540,7 @@ class _ShopPanelState extends State<ShopPanel> {
                 }
               },
             ),
-            OutlinedButton.icon(
+            if (!personal) OutlinedButton.icon(
               onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => ShopCouponsScreen(shopId: widget.shop['id'] as String))),
               icon: const Icon(Icons.local_offer_outlined),
               label: const Text('Promotions et coupons'),
@@ -1432,60 +1557,14 @@ class _ShopPanelState extends State<ShopPanel> {
               future: products,
               builder: (_, s) {
                 final items = s.data ?? [];
-                if (items.isEmpty) return Text('Aucun produit.', style: TextStyle(color: C.muted));
-                return Column(children: [
-                  for (final p in items)
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text('${p['name']}', style: const TextStyle(fontWeight: FontWeight.w700)),
-                      subtitle: Text(sub(p)),
-                      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                        if (official)
-                          IconButton(
-                            tooltip: p['is_featured'] == true ? 'Retirer des produits mis en avant' : 'Mettre en avant dans la boutique',
-                            onPressed: () async {
-                              try {
-                                await Repo.adminSetOfficialProductFeatured(p['id'] as String, p['is_featured'] != true);
-                                reload();
-                                if (mounted) toast(context, p['is_featured'] == true ? 'Produit retiré de la sélection mise en avant.' : 'Produit mis en avant dans le catalogue.');
-                              } catch (e) {
-                                if (mounted) toast(context, Repo.err(e));
-                              }
-                            },
-                            icon: Icon(p['is_featured'] == true ? Icons.star : Icons.star_border, color: p['is_featured'] == true ? C.yellow : C.muted),
-                          ),
-                        if (!personal && !official) IconButton(
-                          tooltip: p['wholesale_enabled'] == true ? 'Modifier l’offre de gros' : 'Proposer un prix de gros',
-                          onPressed: () => configureWholesale(p),
-                          icon: Icon(Icons.inventory_2_outlined, color: p['wholesale_enabled'] == true ? C.green : C.muted),
-                        ),
-                        IconButton(
-                          tooltip: 'Modifier les informations principales',
-                          onPressed: () => editProduct(p),
-                          icon: const Icon(Icons.edit_outlined),
-                        ),
-                        IconButton(
-                          tooltip: 'Supprimer du catalogue',
-                          onPressed: () => removeProduct(p),
-                          icon: const Icon(Icons.delete_outline, color: C.terracotta),
-                        ),
-                        if (((p['product_variants'] as List?) ?? const []).isNotEmpty)
-                          IconButton(
-                            tooltip: 'Stock par variante',
-                            onPressed: () async {
-                              await variantStockDialog(context, p);
-                              reload();
-                            },
-                            icon: const Icon(Icons.inventory_2_outlined),
-                          )
-                        else ...[
-                          IconButton(onPressed: (p['stock'] as int) > 0 ? () => patch(p['id'] as String, {'stock': (p['stock'] as int) - 1}) : null, icon: const Icon(Icons.remove_circle_outline)),
-                          IconButton(onPressed: () => patch(p['id'] as String, {'stock': (p['stock'] as int) + 1}), icon: const Icon(Icons.add_circle_outline)),
-                        ],
-                        if (p['source'] == 'bazar' && !paidOk(p)) TextButton(onPressed: () async { await payBazarFromWallet(context, p['id'] as String); reload(); }, child: const Text('Payer avec portefeuille USD'))
-                        else Switch(value: p['status'] == 'published', onChanged: (v) => patch(p['id'] as String, {'status': v ? 'published' : 'paused'})),
-                      ]),
+                if (s.connectionState != ConnectionState.done && items.isEmpty) return const Padding(padding: EdgeInsets.all(12), child: Center(child: CircularProgressIndicator()));
+                return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  if (personal)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Text('${items.length} / 10 annonces Bazar. Pour en publier davantage : supprimez une annonce ou ouvrez une boutique professionnelle dans le Marketplace.', style: TextStyle(color: items.length >= 10 ? C.terracotta : C.muted, fontWeight: FontWeight.w700, fontSize: 12)),
                     ),
+                  productGrid(items),
                 ]);
               },
             ),

@@ -1156,7 +1156,7 @@ class _SettingsPageState extends State<_SettingsPage> {
     'usd_htg_rate': 'Taux USD → HTG.',
     'usd_htg_topup_rate': 'Taux appliqué aux recharges USD.',
     'usd_htg_withdraw_rate': 'Taux appliqué aux retraits USD.',
-    'bazar_fee_usd': 'Prix d’une annonce Bazar (USD, 14 jours).',
+    'bazar_fee_usd': 'Forfait Bazar par personne (USD, 14 jours, jusqu’à 10 annonces).',
     'shop_fee_usd': 'Abonnement boutique mensuel (USD).',
     'shop_fee_yearly_usd': 'Abonnement boutique annuel (USD).',
     'enforce_shop_plan': '1 = abonnement obligatoire pour vendre.',
