@@ -435,7 +435,7 @@ Future<void> startBazarListing(BuildContext context) async {
     await Repo.requireApprovedIdentityForBazar();
     if (!context.mounted) return;
     final shops = await Repo.myShops();
-    final mine = shops.where((s) => s['kind'] == 'personal');
+    final mine = shops.where((s) => s['kind'] == 'personal' && s['status'] == 'active');
     String shopId;
     if (mine.isNotEmpty) {
       shopId = mine.first['id'] as String;
