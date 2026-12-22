@@ -182,14 +182,35 @@ class _AuthPanelState extends State<AuthPanel> {
   }
 
   Future<void> forgot() async {
-    final e = email.text.trim();
-    if (!e.contains('@')) return toast(context, "Saisissez d'abord votre adresse e-mail.");
+    final c = TextEditingController(text: email.text.trim());
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: const Text('Mot de passe oublié'),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Entrez l’adresse e-mail de votre compte. Nous vous envoyons un lien pour choisir un nouveau mot de passe.'),
+          const SizedBox(height: 10),
+          TextField(controller: c, keyboardType: TextInputType.emailAddress, autofocus: true, decoration: const InputDecoration(labelText: 'Adresse e-mail')),
+        ]),
+        actions: [TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Annuler')), FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Envoyer le lien'))],
+      ),
+    );
+    if (go != true || !mounted) return;
+    final e = c.text.trim();
+    if (!e.contains('@') || !e.contains('.')) {
+      await showDialog<void>(context: context, builder: (d) => AlertDialog(title: const Text('Adresse invalide'), content: const Text('Saisissez une adresse e-mail valide.'), actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('OK'))]));
+      return;
+    }
+    String title = 'E-mail envoyé';
+    String body = 'Si un compte existe pour $e, un e-mail avec un lien de réinitialisation vient d’être envoyé. Vérifiez aussi vos courriers indésirables (spam). Le lien ouvre HAITIKET pour choisir un nouveau mot de passe.';
     try {
       await Repo.resetPassword(e);
-      if (mounted) toast(context, 'Si ce compte existe, un e-mail de réinitialisation vient d\'être envoyé.');
     } catch (err) {
-      if (mounted) toast(context, Repo.err(err));
+      title = 'Envoi impossible';
+      body = Repo.err(err);
     }
+    if (!mounted) return;
+    await showDialog<void>(context: context, builder: (d) => AlertDialog(title: Text(title), content: Text(body), actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('OK'))]));
   }
 
   Widget tab(String label, bool value) => Expanded(

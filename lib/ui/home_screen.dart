@@ -237,7 +237,7 @@ class _HomeState extends State<HomeScreen> {
         future: Repo.activeShops(),
         builder: (_, s) {
           final n = s.data ?? 0;
-          final label = n > 0 ? '$n vendeur${n > 1 ? 's' : ''} local${n > 1 ? 'aux' : ''}' : 'Ouvrez la première boutique';
+          final label = n > 0 ? '$n vendeur${n > 1 ? 's' : ''} ${n > 1 ? 'locaux' : 'local'}' : 'Ouvrez la première boutique';
           return LayoutBuilder(builder: (context, c) {
             final w = c.maxWidth;
             // La mascotte grandit avec l'écran ; sur grand écran elle dépasse du cadre par le haut.

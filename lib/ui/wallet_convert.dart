@@ -75,6 +75,8 @@ class _ConvertSheetState extends State<_ConvertSheet> {
   Future<void> submit() async {
     final m = minor;
     if (m == null || m <= 0) return toast(context, 'Entrez un montant.');
+    if (from == 'USD' && m < 100) return toast(context, 'Minimum de conversion : 1 USD.');
+    if (from == 'HTG' && m < 2000) return toast(context, 'Minimum de conversion : 20 HTG.');
     if (m > available) return toast(context, 'Solde $from insuffisant.');
     setState(() => busy = true);
     try {
