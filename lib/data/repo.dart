@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../config.dart';
+import '../site.dart';
 
 SupabaseClient get _c => Supabase.instance.client;
 User? currentUser() => Config.configured ? _c.auth.currentUser : null;
@@ -726,6 +727,17 @@ class Repo {
       if (d is Map && d['error'] != null) return d['error'].toString();
       return 'Service de paiement indisponible pour le moment.';
     }
+    if (e is AuthException) {
+      final m = e.message.toLowerCase();
+      if (m.contains('invalid login credentials')) return 'E-mail ou mot de passe incorrect.';
+      if (m.contains('email not confirmed')) return 'Confirmez d’abord votre adresse e-mail (vérifiez votre boîte de réception et vos courriers indésirables).';
+      if (m.contains('already registered') || m.contains('already been registered')) return 'Un compte existe déjà avec cet e-mail. Connectez-vous ou utilisez « Mot de passe oublié ».';
+      if (m.contains('rate limit') || m.contains('too many') || m.contains('security purposes')) return 'Trop de demandes en peu de temps. Patientez quelques minutes avant de réessayer.';
+      if (m.contains('password should be') || m.contains('weak password')) return 'Mot de passe trop faible : utilisez au moins 8 caractères.';
+      if (m.contains('same password') || m.contains('different from the old')) return 'Choisissez un mot de passe différent de l’ancien.';
+    }
+    final low = '$e'.toLowerCase();
+    if (low.contains('invalid login credentials')) return 'E-mail ou mot de passe incorrect.';
     return friendlyError(e);
   }
 
@@ -1921,7 +1933,7 @@ class Repo {
     return res.session == null;
   }
 
-  static Future<void> resetPassword(String email) => _c.auth.resetPasswordForEmail(email);
+  static Future<void> resetPassword(String email) => _c.auth.resetPasswordForEmail(email, redirectTo: siteBase());
   static Future<void> updatePassword(String password) async {
     await _c.auth.updateUser(UserAttributes(password: password));
   }
