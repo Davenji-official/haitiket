@@ -464,6 +464,21 @@ class Repo {
     } catch (_) {/* migration non appliquée */}
   }
 
+  /// Suggestions de recherche : produits, rayons, boutiques / Bazars, recherches fréquentes des autres utilisateurs.
+  static Future<Map<String, dynamic>> searchSuggestions(String q) async {
+    try {
+      return Map<String, dynamic>.from(await _c.rpc('search_suggestions_v88', params: {'p_q': q}) as Map);
+    } catch (_) {
+      return {'products': [], 'categories': [], 'shops': [], 'trending': []};
+    }
+  }
+
+  static void logSearch(String q) {
+    try {
+      _c.rpc('log_search_v88', params: {'p_q': q}).then((_) {}, onError: (_) {});
+    } catch (_) {}
+  }
+
   static Future<Map<String, dynamic>> p2pFeeInfo() async {
     try {
       return Map<String, dynamic>.from(await _c.rpc('p2p_fee_info') as Map);
@@ -496,7 +511,7 @@ class Repo {
     if (!Config.configured || query.trim().length < 2) return [];
     final q = query.trim().replaceAll(RegExp(r'[%,()]'), ' ');
     final rows = await _c.from('shops').select('id,name,city,kind,logo_url,slogan,is_official,official_badge_label,verified_at')
-      .eq('status', 'active').neq('kind', 'personal').ilike('name', '%$q%').order('name').limit(limit);
+      .eq('status', 'active').ilike('name', '%$q%').order('name').limit(limit);
     return List<Map<String, dynamic>>.from(rows);
   }
 
@@ -712,7 +727,7 @@ class Repo {
   }
 
   static Future<List<Map<String, dynamic>>> shopProducts(String shopId) async {
-    final rows = await _c.from('products').select('id,name,description,price_minor,currency,stock,status,image_url,source,paid_until,is_featured,wholesale_enabled,wholesale_price_minor,wholesale_min_qty,unit_label,audience,audiences,attributes,category_id,product_variants(id,size,color_name,color_hex,stock,audience,sku,unit_label,price_minor,attributes)').eq('shop_id', shopId).neq('status', 'removed').order('created_at', ascending: false);
+    final rows = await _c.from('products').select('categories(name),id,name,description,price_minor,currency,stock,status,image_url,source,paid_until,is_featured,wholesale_enabled,wholesale_price_minor,wholesale_min_qty,unit_label,audience,audiences,attributes,category_id,product_variants(id,size,color_name,color_hex,stock,audience,sku,unit_label,price_minor,attributes)').eq('shop_id', shopId).neq('status', 'removed').order('created_at', ascending: false);
     return List<Map<String, dynamic>>.from(rows);
   }
 
