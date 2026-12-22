@@ -479,6 +479,17 @@ class Repo {
     } catch (_) {}
   }
 
+  static Future<Map<String, dynamic>> bazarPassStatus() async {
+    try {
+      return Map<String, dynamic>.from(await _c.rpc('bazar_pass_status_v87') as Map);
+    } catch (_) {
+      return {'active': false, 'paid_until': null, 'fee_usd': 2, 'max_listings': 10};
+    }
+  }
+
+  static Future<Map<String, dynamic>> payBazarPass() async =>
+      Map<String, dynamic>.from(await _c.rpc('pay_bazar_pass_from_wallet') as Map);
+
   static Future<Map<String, dynamic>> p2pFeeInfo() async {
     try {
       return Map<String, dynamic>.from(await _c.rpc('p2p_fee_info') as Map);
@@ -1738,6 +1749,11 @@ class Repo {
   }
 
   static Future<void> adminSetSetting(String key, String value) async {
+    if (key.startsWith('fx_')) {
+      if (!RegExp(r'^[0-9]{1,6}([.][0-9]{1,4})?$').hasMatch(value.trim()) || (double.tryParse(value.trim()) ?? 0) <= 0) throw ArgumentError('Taux invalide (nombre positif, ex. 130)');
+      await _c.rpc('admin_set_setting_any', params: {'p_key': key, 'p_value': value.trim()});
+      return;
+    }
     if (key.startsWith('p2p_')) {
       if (!RegExp(r'^[0-9]{1,9}$').hasMatch(value.trim())) throw ArgumentError('Nombre entier requis');
       await _c.rpc('admin_set_setting_any', params: {'p_key': key, 'p_value': value.trim()});
