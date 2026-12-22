@@ -19,3 +19,13 @@
 - Exécuter `supabase/migrations/0080_v87_bazar_pass_one_payment.sql` (après 0079).
 - 2 USD (`bazar_fee_usd`) = UN forfait par personne, 14 jours, jusqu'à 10 annonces. Forfait actif = publier une nouvelle annonce est gratuit. À l'expiration, un seul paiement réactive toutes les annonces publiées.
 - Les personnes qui avaient déjà des annonces payées encore valides sont reprises sans repayer.
+
+## V88
+- Exécuter `supabase/migrations/0081_v88_bazar_delivery_search_dashboard.sql` (après 0080).
+- Livraison Bazar : RETOUR à la règle d'origine (V86 l'avait exclue par erreur d'interprétation) : l'acheteur choisit retrait chez le particulier ou livraison HAITIKET, les livreurs sont alertés comme pour une boutique.
+- Espace vendeur : produits cliquables (voir / modifier), classés par rayon ; bascule « Ma boutique / Mon Bazar » si la personne a les deux ; carte de taux USD aussi pour le Bazar ; carte comparative « Passez à la boutique pro » pour les particuliers.
+- Badges : Boutique officielle (vert), Boutique pro (bleu), Bazar · Particulier (violet).
+- Accueil : bandeau « À découvrir » défilant (aléatoire, glissable) ; toucher un produit = voir/acheter, ouvrir la boutique ou le Bazar, contacter le vendeur, favori, copier le lien.
+- Recherche : suggestions (articles, rayons, boutiques et Bazars) + recherches fréquentes (anonymisées, sans e-mail ni numéro).
+- Encarts « Vous êtes commerçant ? » / « Vous êtes particulier ? » masqués quand la personne a déjà son espace ouvert (réapparaissent après fermeture définitive).
+- Conditions d'utilisation et politique de confidentialité réécrites (`auth_screens.dart`). À faire relire par un juriste haïtien avant publication.
