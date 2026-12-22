@@ -100,7 +100,9 @@ jobs:
           sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application|' $M
           sed -i 's|<application|<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>\n    <application|' $M
           sed -i 's|<application|<uses-permission android:name="android.permission.CAMERA"/>\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <uses-feature android:name="android.hardware.camera" android:required="false"/>\n    <application|' $M
+          sed -i 's|<application|<uses-permission android:name="android.permission.USE_BIOMETRIC"/>\n    <application|' $M
           sed -i 's|android:label="[^"]*"|android:label="HAITIKET"|' $M
+          grep -rl "FlutterActivity" android/app/src/main --include=*.kt --include=*.java | xargs -r sed -i 's/FlutterActivity/FlutterFragmentActivity/g'
           sed -i 's|<application|<queries><intent><action android:name="android.intent.action.VIEW"/><data android:scheme="https"/></intent><intent><action android:name="android.intent.action.DIAL"/><data android:scheme="tel"/></intent></queries>\n    <application|' $M
           echo "APP=$(pwd)" >> "$GITHUB_ENV"
       - name: Dépendances
