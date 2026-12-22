@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'app_lock.dart';
 import 'config.dart';
 import 'data/repo.dart';
 import 'i18n.dart';
@@ -21,6 +22,7 @@ Future<void> main() async {
   await loadLang();
   await ThemeStore.restore();
   await BalancePrivacy.restore();
+  await AppLock.restore();
   await CartStore.restore();
   CartStore.lines.addListener(CartStore.persist);
   runApp(const HaitiketApp());
@@ -37,6 +39,7 @@ class HaitiketApp extends StatelessWidget {
           debugShowCheckedModeBanner: false,
           theme: buildTheme(),
           navigatorKey: appNavKey,
+          builder: (context, child) => AppLockGate(child: child ?? const SizedBox.shrink()),
           home: const SplashGate(),
         ),
       );
