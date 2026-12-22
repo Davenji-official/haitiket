@@ -307,7 +307,8 @@ class _ChatState extends State<ChatScreen> {
 }
 
 class CourierScreen extends StatefulWidget {
-  const CourierScreen({super.key});
+  final Widget? header;
+  const CourierScreen({super.key, this.header});
   @override
   State<CourierScreen> createState() => _CourierState();
 }
@@ -539,6 +540,7 @@ class _CourierState extends State<CourierScreen> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(18), children: [
         MascotHeader(mascot: Mascot.orders, title: tr('Espace livreur'), subtitle: 'Vos missions et votre position de livraison.'),
+        if (widget.header != null) widget.header!,
         if (!Config.configured || currentUser() == null)
           const EmptyState(title: 'Connexion requise', text: 'Connectez-vous pour accéder à vos missions.')
         else

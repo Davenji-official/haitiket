@@ -1553,6 +1553,61 @@ class _ShopPanelState extends State<ShopPanel> {
                 const Text('Vos produits ne sont pas visibles des clients tant que l’abonnement (mensuel ou annuel) n’est pas payé. Payez-le ci-dessous pour commencer à publier.', style: TextStyle(color: Colors.black87)),
               ]),
             ),
+          if (personal && active)
+            FutureBuilder<Map<String, dynamic>>(
+              future: Repo.bazarPassStatus(),
+              builder: (_, snap) {
+                final d = snap.data;
+                if (d == null) return const SizedBox.shrink();
+                if (d['active'] == true) {
+                  final until = '${d['paid_until'] ?? ''}';
+                  return Container(
+                    margin: const EdgeInsets.only(top: 12),
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(color: C.mint, borderRadius: BorderRadius.circular(14)),
+                    child: Row(children: [
+                      Icon(Icons.verified_outlined, color: C.green),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text('Forfait Bazar actif${until.length >= 10 ? ' jusqu’au ${until.substring(0, 10)}' : ''} · publiez jusqu’à ${d['max_listings'] ?? 10} annonces sans frais.', style: const TextStyle(fontWeight: FontWeight.w700))),
+                    ]),
+                  );
+                }
+                return Container(
+                  margin: const EdgeInsets.only(top: 12),
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(color: const Color(0xFFF3ECFE), borderRadius: BorderRadius.circular(16), border: Border.all(color: const Color(0xFF7B3FE4), width: 2)),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Row(children: const [
+                      Icon(Icons.lock_outline, color: Color(0xFF7B3FE4)),
+                      SizedBox(width: 8),
+                      Expanded(child: Text('Forfait Bazar requis pour publier', style: TextStyle(fontWeight: FontWeight.w900, color: Color(0xFF5B21B6), fontSize: 16))),
+                    ]),
+                    const SizedBox(height: 4),
+                    Text('Un seul paiement de ${d['fee_usd'] ?? 2} USD couvre jusqu’à ${d['max_listings'] ?? 10} annonces pendant 14 jours. Vos annonces ne sont pas visibles tant que le forfait n’est pas payé.', style: const TextStyle(color: Colors.black87)),
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        style: FilledButton.styleFrom(backgroundColor: const Color(0xFF7B3FE4)),
+                        onPressed: () async {
+                          try {
+                            await Repo.payBazarPass();
+                            if (mounted) {
+                              toast(context, 'Forfait Bazar payé : vos annonces publiées sont de nouveau visibles pendant 14 jours.');
+                              reload();
+                            }
+                          } catch (e) {
+                            if (mounted) toast(context, Repo.err(e));
+                          }
+                        },
+                        icon: const Icon(Icons.payments_outlined),
+                        label: Text('Payer ${d['fee_usd'] ?? 2} USD · 14 jours · ${d['max_listings'] ?? 10} annonces'),
+                      ),
+                    ),
+                  ]),
+                );
+              },
+            ),
           if (!personal && !official && active && widget.shop['deletion_review_status'] != 'pending_admin' && widget.shop['deletion_review_status'] != 'approved') PlanCard(shop: widget.shop),
           if (active && !personal) SellerDeliverySettingsCard(shopId: '${widget.shop['id']}'),
           if (active) SellerUsdRateCard(shopId: '${widget.shop['id']}'),

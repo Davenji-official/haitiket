@@ -18,6 +18,7 @@ import '../i18n.dart';
 import 'package:geolocator/geolocator.dart' show Position;
 import 'widgets.dart';
 import 'courier_transports.dart';
+import 'screens3.dart' show CourierScreen;
 import 'mascot.dart';
 
 Widget _promo(BuildContext context, String title, String text, String cta, IconData icon, VoidCallback onTap) => Container(
@@ -124,7 +125,7 @@ class _MarketplaceState extends State<MarketplaceScreen> {
               future: Repo.myShops(),
               builder: (_, snap) => (snap.data ?? const []).any((x) => x['kind'] != 'personal') ? const SizedBox.shrink() : _promo(context, tr('Vous êtes commerçant ?'), 'Boutique professionnelle : 20 USD / mois. Vitrine, stock, commandes et livraison HAITIKET.', tr('Ouvrir ma boutique'), Icons.storefront, () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ShopRequestScreen()))),
             ),
-            SearchPill(onChanged: liveSearch, onSubmit: (v) { searchDebounce?.cancel(); Repo.search.value = v; }),
+            SearchPill(initialText: Repo.search.value, onChanged: liveSearch, onClear: () { searchDebounce?.cancel(); Repo.search.value = ''; }, onSubmit: (v) { searchDebounce?.cancel(); Repo.search.value = v; }),
             if (q.trim().length >= 2) FutureBuilder<List<Map<String, dynamic>>>(
               future: Repo.searchShops(q),
               builder: (_, shopsState) {
@@ -360,7 +361,15 @@ class _NetworkState extends State<NetworkScreen> {
         },
       );
 
-  Widget form(String? kycStatus, Map<String, dynamic>? courierApp) => ListView(padding: const EdgeInsets.all(18), children: [
+  Widget form(String? kycStatus, Map<String, dynamic>? courierApp) {
+    // Livreur approuvé : l'onglet Network affiche directement ses missions, avec la gestion de ses moyens de transport.
+    if (!widget.kycOnly && courierApp != null && courierApp['status'] == 'approved') {
+      return CourierScreen(header: CourierTransportsCard(application: courierApp, onSaved: () => setState(() => statusF = _loadStatus())));
+    }
+    return formList(kycStatus, courierApp);
+  }
+
+  Widget formList(String? kycStatus, Map<String, dynamic>? courierApp) => ListView(padding: const EdgeInsets.all(18), children: [
         MascotHeader(mascot: widget.kycOnly ? Mascot.profile : Mascot.orders, title: widget.kycOnly ? 'Vérification d’identité' : 'HAITIKET Network', subtitle: widget.kycOnly ? 'Une seule fois : elle débloque la vente (boutique ou Bazar) et protège acheteurs et vendeurs.' : 'Devenez livreur indépendant. Chaque mission affiche votre rémunération avant acceptation.'),
         if (!widget.kycOnly && courierApp?['status'] == 'approved') CourierTransportsCard(application: courierApp!, onSaved: () => setState(() => statusF = _loadStatus())),
         if (!widget.kycOnly && courierApp != null && courierApp['status'] != 'approved' && courierApp['status'] != 'rejected') Container(margin: const EdgeInsets.only(bottom: 8), padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: C.tint, borderRadius: BorderRadius.circular(16)), child: const Text('Candidature livreur envoyée : en cours d’examen par l’administration. Inutile de la renvoyer.', style: TextStyle(fontWeight: FontWeight.w700))),

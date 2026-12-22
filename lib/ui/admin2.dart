@@ -363,6 +363,8 @@ class _SettingsState extends State<AdminSettingsTab> {
     ['delivery_traffic_extension_options', 'Extensions trafic autorisées (minutes)', 'Ex. 120,240 pour proposer 2 h ou 4 h, avec motif et horodatage.'],
     ['delivery_offer_expiry_minutes', 'Expiration des offres de livraison (minutes)', 'Durée pendant laquelle le client peut comparer les offres des livreurs.'],
     ['delivery_flat_minor', 'Frais de livraison forfaitaires (centimes de HTG)', 'Utilisé uniquement si la politique de tarification forfaitaire est activée. Sinon, les offres réelles des livreurs doivent être choisies.'],
+    ['fx_usd_to_htg', 'Taux USD → HTG (gourdes reçues pour 1 USD converti)', 'Ex. 130 : 1 USD converti donne 130 HTG.'],
+    ['fx_htg_to_usd', 'Taux HTG → USD (gourdes à payer pour obtenir 1 USD)', 'Ex. 135 : il faut 135 HTG pour obtenir 1 USD. Peut différer du taux USD → HTG.'],
     ['p2p_fee_bps', 'Frais d’envoi d’argent entre utilisateurs (points de base)', '0 = gratuit. 100 = 1 % ajouté au montant envoyé et payé par l’expéditeur.'],
     ['p2p_fee_min_htg_minor', 'Frais d’envoi minimum en HTG (centimes)', '0 = aucun minimum. 500 = 5,00 HTG.'],
     ['p2p_fee_min_usd_minor', 'Frais d’envoi minimum en USD (centimes)', '0 = aucun minimum. 10 = 0,10 USD.'],

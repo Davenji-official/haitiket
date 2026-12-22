@@ -12,6 +12,7 @@ import 'auth_screens.dart';
 import 'widgets.dart';
 import 'mascot.dart';
 import '../site.dart';
+import '../app_lock.dart';
 import 'screens.dart';
 
 Widget _h(String t) => Padding(padding: const EdgeInsets.only(bottom: 18), child: Text(t, style: TextStyle(fontSize: 36, fontWeight: FontWeight.w800, color: C.ink, letterSpacing: -1)));
@@ -248,10 +249,12 @@ class _ProfileState extends State<ProfileScreen> {
             onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AddressesScreen())),
           ),
           Field(name, 'Nom complet'),
-          Field(phone, 'Téléphone', type: TextInputType.phone),
+          Field(phone, 'Téléphone d’appel (peut être différent de WhatsApp)', type: TextInputType.phone),
           Field(whatsapp, 'Numéro WhatsApp (ex. 50937000000)', type: TextInputType.phone),
           Field(city, 'Commune ou ville'),
           Text("Votre téléphone n'est jamais public : il n'est partagé qu'avec les personnes d'une commande.", style: TextStyle(color: C.muted)),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AppLockSettingsScreen())), icon: const Icon(Icons.lock_outline), label: const Text('Sécurité : code PIN, schéma, biométrie')),
           const SizedBox(height: 16),
           PrimaryButton(label: busy ? 'Enregistrement…' : 'Enregistrer', icon: Icons.check, onPressed: busy ? null : save),
           const SizedBox(height: 28),

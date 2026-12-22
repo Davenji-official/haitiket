@@ -16,13 +16,15 @@ import 'screens5.dart' show ShopScreen;
 class SearchPill extends StatefulWidget {
   final void Function(String) onSubmit;
   final void Function(String)? onChanged;
-  const SearchPill({super.key, required this.onSubmit, this.onChanged});
+  final String initialText;
+  final VoidCallback? onClear;
+  const SearchPill({super.key, required this.onSubmit, this.onChanged, this.initialText = '', this.onClear});
   @override
   State<SearchPill> createState() => _SearchPillState();
 }
 
 class _SearchPillState extends State<SearchPill> {
-  final c = TextEditingController();
+  late final TextEditingController c = TextEditingController(text: widget.initialText);
   final focus = FocusNode();
   Timer? _debounce;
   Map<String, dynamic>? sug;
@@ -130,12 +132,26 @@ class _SearchPillState extends State<SearchPill> {
               focusNode: focus,
               onChanged: (v) {
                 widget.onChanged?.call(v);
+                if (v.isEmpty) widget.onClear?.call();
+                setState(() {});
                 load(v);
               },
               onSubmitted: submit,
               decoration: InputDecoration(hintText: tr("Que recherchez-vous aujourd'hui ?"), border: InputBorder.none, enabledBorder: InputBorder.none, filled: false, isDense: true),
             ),
           ),
+          if (c.text.isNotEmpty)
+            IconButton(
+              tooltip: 'Effacer la recherche',
+              onPressed: () {
+                c.clear();
+                setState(() => open = false);
+                widget.onChanged?.call('');
+                widget.onClear?.call();
+                load('');
+              },
+              icon: Icon(Icons.close, color: C.muted),
+            ),
           PrimaryButton(label: tr('Rechercher'), onPressed: () => submit(c.text)),
         ]),
       ),
@@ -306,11 +322,13 @@ class _HomeState extends State<HomeScreen> {
             return EmptyState(title: 'Aucun produit publié pour le moment', text: 'Les produits des boutiques vérifiées apparaîtront ici dès leur publication.', action: 'Ouvrir ma boutique', onAction: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ShopRequestScreen())));
           }
           return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            if (items.length >= 5) ...[
             Text('À découvrir maintenant', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: C.ink)),
             Text('Marketplace et Bazar mélangés · faites glisser, touchez un produit pour agir', style: TextStyle(color: C.muted, fontSize: 12)),
             const SizedBox(height: 10),
             DiscoverMarquee(items),
             const SizedBox(height: 14),
+            ],
             ProductGrid(items),
           ]);
         },
