@@ -29,3 +29,13 @@
 - Recherche : suggestions (articles, rayons, boutiques et Bazars) + recherches fréquentes (anonymisées, sans e-mail ni numéro).
 - Encarts « Vous êtes commerçant ? » / « Vous êtes particulier ? » masqués quand la personne a déjà son espace ouvert (réapparaissent après fermeture définitive).
 - Conditions d'utilisation et politique de confidentialité réécrites (`auth_screens.dart`). À faire relire par un juriste haïtien avant publication.
+
+## V89
+- Exécuter `supabase/migrations/0082_v89_fx_two_rates_bazar_pass_banner.sql` (après 0081).
+- Accueil : le bandeau défilant n'apparaît que s'il y a au moins 5 produits (sinon un produit unique se répétait).
+- Recherche : bouton « effacer », terme conservé dans la barre du Marketplace (plus de résultats « collés »).
+- Conversion HTG <-> USD : deux taux séparés `fx_usd_to_htg` et `fx_htg_to_usd` (Admin > Réglages). Si aucun taux n'existait, 130 est utilisé au départ : à vérifier/modifier. La conversion ne plante plus si la notification échoue.
+- Forfait Bazar : grande bannière violette avec bouton de paiement (RPC `pay_bazar_pass_from_wallet`) ; bannière verte quand le forfait est actif.
+- Verrouillage de l'application : code PIN (4-6 chiffres) ou schéma + biométrie (Android), depuis Profil > « Sécurité ». Nouveaux paquets : `crypto`, `local_auth` ; le workflow patche MainActivity (FlutterFragmentActivity) et la permission USE_BIOMETRIC.
+- Network : un livreur approuvé voit directement ses missions + la gestion de ses moyens de transport.
+- Profil : libellé « Téléphone d'appel (peut être différent de WhatsApp) » ; les contacts de livraison proposent déjà « Appeler » (téléphone) et « WhatsApp » séparément.
