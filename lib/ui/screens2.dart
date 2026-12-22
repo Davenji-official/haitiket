@@ -28,6 +28,9 @@ import 'specs.dart';
 import 'widgets.dart';
 import 'mascot.dart';
 import '../i18n.dart';
+import 'product_detail.dart' show ProductDetailScreen;
+import 'pro_upgrade_card.dart';
+import 'home_marquee.dart' show SellerKind;
 
 int _jsonListCount(String value) { try { final x = jsonDecode(value.isEmpty ? '[]' : value); return x is List ? x.length : 0; } catch (_) { return 0; } }
 
@@ -880,6 +883,8 @@ class DashboardScreen extends StatefulWidget {
 }
 
 class _DashboardState extends State<DashboardScreen> {
+  String view = 'pro'; // 'pro' (boutique) ou 'bazar'
+
   @override
   Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(18), children: [
         MascotHeader(mascot: Mascot.seller, title: tr('Espace vendeur'), subtitle: 'Boutique, produits, commandes et stock au même endroit.'),
@@ -891,8 +896,29 @@ class _DashboardState extends State<DashboardScreen> {
             builder: (_, s) {
               if (s.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
               final shops = s.data ?? [];
-              if (shops.isEmpty) return const EmptyState(title: "Aucune boutique", text: "Demandez l'ouverture d'une boutique depuis « Vendre ».");
-              return Column(children: [for (final sh in shops) ShopPanel(sh, key: ValueKey(sh['id']))]);
+              if (shops.isEmpty) return const EmptyState(title: "Aucune boutique", text: "Demandez l'ouverture d'une boutique professionnelle depuis « Vendre », ou publiez comme particulier dans le Bazar.");
+              final pro = shops.where((x) => x['kind'] != 'personal').toList();
+              final bazar = shops.where((x) => x['kind'] == 'personal').toList();
+              final both = pro.isNotEmpty && bazar.isNotEmpty;
+              final current = both ? view : (pro.isNotEmpty ? 'pro' : 'bazar');
+              final list = current == 'pro' ? pro : bazar;
+              return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                if (both)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: SegmentedButton<String>(
+                      showSelectedIcon: false,
+                      segments: [
+                        ButtonSegment(value: 'pro', icon: Icon(SellerKind.pro.icon, size: 18), label: const Text('Ma boutique')),
+                        ButtonSegment(value: 'bazar', icon: Icon(SellerKind.bazar.icon, size: 18), label: const Text('Mon Bazar')),
+                      ],
+                      selected: {view},
+                      onSelectionChanged: (v) => setState(() => view = v.first),
+                    ),
+                  ),
+                for (final sh in list) ShopPanel(sh, key: ValueKey(sh['id'])),
+                if (current == 'bazar' && pro.isEmpty) const ProUpgradeCard(),
+              ]);
             },
           ),
       ]);
@@ -938,6 +964,59 @@ class _ShopPanelState extends State<ShopPanel> {
         orders = Repo.shopOrders(widget.shop['id'] as String);
       });
 
+  Widget productSections(List<Map<String, dynamic>> items) {
+    if (items.isEmpty) return productGrid(items);
+    final groups = <String, List<Map<String, dynamic>>>{};
+    for (final p in items) {
+      final n = ((p['categories'] as Map?)?['name'] as String?)?.trim();
+      groups.putIfAbsent(n == null || n.isEmpty ? 'Sans rayon' : n, () => []).add(p);
+    }
+    final keys = groups.keys.toList()..sort((a, b) => a == 'Sans rayon' ? 1 : (b == 'Sans rayon' ? -1 : a.compareTo(b)));
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      for (final k in keys) ...[
+        Padding(
+          padding: const EdgeInsets.only(top: 14, bottom: 8),
+          child: Row(children: [
+            Icon(Icons.category_outlined, size: 18, color: C.green),
+            const SizedBox(width: 6),
+            Text('Rayon : $k', style: TextStyle(fontWeight: FontWeight.w900, color: C.ink)),
+            const SizedBox(width: 6),
+            Text('(${groups[k]!.length})', style: TextStyle(color: C.muted)),
+          ]),
+        ),
+        productGrid(groups[k]!),
+      ],
+    ]);
+  }
+
+  Future<void> productSheet(Map<String, dynamic> p) => showModalBottomSheet<void>(
+        context: context,
+        showDragHandle: true,
+        builder: (sheet) => SafeArea(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            ListTile(title: Text('${p['name']}', style: const TextStyle(fontWeight: FontWeight.w900)), subtitle: Text(money(p['price_minor'] as num, p['currency'] as String))),
+            ListTile(
+              leading: Icon(Icons.visibility_outlined, color: C.green),
+              title: const Text('Voir le produit tel que le client le voit'),
+              onTap: () {
+                Navigator.pop(sheet);
+                Navigator.of(context).push(MaterialPageRoute(builder: (_) => ProductDetailScreen({...p, 'shops': widget.shop})));
+              },
+            ),
+            ListTile(
+              leading: Icon(Icons.edit_outlined, color: C.green),
+              title: const Text('Modifier le produit'),
+              onTap: () {
+                Navigator.pop(sheet);
+                editProduct(p);
+              },
+            ),
+          ]),
+        ),
+      );
+
+  Widget productTile(Map<String, dynamic> p) => GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => productSheet(p), child: tileBody(p));
+
   Widget productGrid(List<Map<String, dynamic>> items) {
     if (items.isEmpty) return Text(personal ? 'Aucune annonce pour le moment.' : 'Aucun produit.', style: TextStyle(color: C.muted));
     return GridView.builder(
@@ -949,7 +1028,7 @@ class _ShopPanelState extends State<ShopPanel> {
     );
   }
 
-  Widget productTile(Map<String, dynamic> p) {
+  Widget tileBody(Map<String, dynamic> p) {
     final img = p['image_url'] as String?;
     final published = p['status'] == 'published';
     final unpaid = p['source'] == 'bazar' && !paidOk(p);
@@ -1476,7 +1555,7 @@ class _ShopPanelState extends State<ShopPanel> {
             ),
           if (!personal && !official && active && widget.shop['deletion_review_status'] != 'pending_admin' && widget.shop['deletion_review_status'] != 'approved') PlanCard(shop: widget.shop),
           if (active && !personal) SellerDeliverySettingsCard(shopId: '${widget.shop['id']}'),
-          if (active && !personal) SellerUsdRateCard(shopId: '${widget.shop['id']}'),
+          if (active) SellerUsdRateCard(shopId: '${widget.shop['id']}'),
           if (active && !personal) AttachedCouriersCard(shopId: '${widget.shop['id']}'),
           if (!official && widget.shop['status'] != 'closed') Wrap(spacing: 8, runSpacing: 4, children: [
             OutlinedButton.icon(onPressed: () => manageShop('rename'), icon: const Icon(Icons.edit_outlined), label: const Text('Modifier le nom')),
@@ -1564,7 +1643,7 @@ class _ShopPanelState extends State<ShopPanel> {
                       padding: const EdgeInsets.only(bottom: 8),
                       child: Text('${items.length} / 10 annonces Bazar. Pour en publier davantage : supprimez une annonce ou ouvrez une boutique professionnelle dans le Marketplace.', style: TextStyle(color: items.length >= 10 ? C.terracotta : C.muted, fontWeight: FontWeight.w700, fontSize: 12)),
                     ),
-                  productGrid(items),
+                  productSections(items),
                 ]);
               },
             ),

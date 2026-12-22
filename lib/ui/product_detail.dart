@@ -332,9 +332,6 @@ class _ProductDetailState extends State<ProductDetailScreen> {
           },
         ),
         const SizedBox(height: 12),
-        if (bazar)
-          Row(children: [Icon(Icons.person_outline, color: C.muted, size: 20), const SizedBox(width: 6), Text('Annonce d’un particulier (Bazar)', style: TextStyle(color: C.muted, fontWeight: FontWeight.w700))])
-        else
         Pressable(
           onTap: () {
             if (shopId != null) Navigator.of(context).push(MaterialPageRoute(builder: (_) => ShopScreen(shopId)));
@@ -342,7 +339,7 @@ class _ProductDetailState extends State<ProductDetailScreen> {
           child: Row(children: [
             Icon(Icons.storefront, color: C.green, size: 20),
             const SizedBox(width: 6),
-            Text('Voir la boutique $shop', style: TextStyle(color: C.green, fontWeight: FontWeight.w800, decoration: TextDecoration.underline)),
+            Text(bazar ? 'Voir le Bazar $shop' : 'Voir la boutique $shop', style: TextStyle(color: C.green, fontWeight: FontWeight.w800, decoration: TextDecoration.underline)),
           ]),
         ),
         const SizedBox(height: 6),

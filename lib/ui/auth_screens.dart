@@ -8,32 +8,109 @@ const termsVersion = '2026-10';
 
 class LegalScreen extends StatelessWidget {
   const LegalScreen({super.key});
-  Widget h(String t) => Padding(padding: const EdgeInsets.only(top: 18, bottom: 6), child: Text(t, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: C.ink)));
-  Widget p(String t) => Text(t, style: TextStyle(fontSize: 15, color: C.muted, height: 1.45));
+
+  static const _updated = 'Dernière mise à jour : décembre 2026';
+
+  static const List<List<Object>> _terms = [
+    ['1. Objet et acceptation', [
+      "HAITIKET est une plateforme de commerce en ligne haïtienne qui met en relation des acheteurs, des boutiques professionnelles, des particuliers (Bazar) et des livreurs indépendants. HAITIKET fournit l’outil technique (catalogue, messagerie, portefeuille, suivi de commande, livraison) ; HAITIKET n’est ni le vendeur, ni le fabricant des produits proposés par les boutiques professionnelles et les particuliers.",
+      "En créant un compte ou en utilisant l’application, vous acceptez les présentes conditions et la politique de confidentialité ci-dessous. Si vous n’êtes pas d’accord, n’utilisez pas le service.",
+    ]],
+    ['2. Compte et vérification d’identité', [
+      "Les informations fournies à l’inscription doivent être exactes. Chaque nom d’utilisateur et chaque nom de boutique ou de Bazar est unique. Vous êtes responsable de la confidentialité de votre mot de passe et de toute activité réalisée depuis votre compte.",
+      "Pour vendre ou livrer, une vérification d’identité (KYC) est requise : pièce d’identité (CIN/NINU ou permis de conduire : recto et verso ; passeport : page photo), photo récente et, pour les mineurs, les pièces prévues. Un dossier incomplet, falsifié ou appartenant à un tiers est refusé et peut entraîner la fermeture du compte.",
+    ]],
+    ['3. Types de vendeurs', [
+      "Boutique officielle HAITIKET : boutique exploitée par la plateforme, présente dans le Marketplace et dans le Bazar.",
+      "Boutique professionnelle : réservée aux commerçants. Elle nécessite un abonnement payé (mensuel ou annuel) avant toute publication, ouvre l’accès aux outils avancés (variantes, stock, prix de gros, coupons, personnalisation, livreurs rattachés) et apparaît dans le Marketplace avec le badge « Boutique pro ».",
+      "Bazar : espace des particuliers, distinct des boutiques. Un forfait payé couvre jusqu’à 10 annonces pendant 14 jours. Au-delà, ou pour une activité commerciale régulière, une boutique professionnelle est requise. Les annonces Bazar apparaissent uniquement dans le Bazar.",
+    ]],
+    ['4. Tarifs, commissions et portefeuille', [
+      "Les tarifs en vigueur (abonnement boutique, forfait Bazar, commission sur les ventes, frais éventuels de transfert) sont affichés dans l’application avant chaque paiement et peuvent évoluer ; la modification ne s’applique pas aux périodes déjà payées.",
+      "Le portefeuille HAITIKET (HTG et USD) sert à payer, recevoir et retirer des fonds. Les dépôts et retraits transitent par des prestataires de paiement partenaires (par exemple MonCash, NatCash, KashPaw via Plop Plop) et sont soumis à leurs conditions et délais. Les frais facturés par ces prestataires sont indiqués avant validation. Les abonnements et forfaits payés ne sont pas remboursables, sauf erreur de HAITIKET.",
+    ]],
+    ['5. Commandes, remise et livraison', [
+      "L’acheteur choisit, lorsque l’option est proposée, le retrait auprès du vendeur ou la livraison HAITIKET. Le prix, les frais de livraison et la commission sont affichés avant le paiement. Les fonds sont conservés par la plateforme jusqu’à la remise confirmée au moyen du code de livraison, puis reversés au vendeur et au livreur.",
+      "Les livreurs sont des partenaires indépendants. Le code de remise ne doit être communiqué qu’au moment de recevoir la commande.",
+    ]],
+    ['6. Litiges, annulations et remboursements', [
+      "En cas de problème (produit non reçu, non conforme), l’acheteur peut ouvrir un litige depuis la commande dans les délais indiqués dans l’application. HAITIKET examine les éléments fournis par les parties et peut décider d’un remboursement, d’un reversement ou d’un rejet. Cette décision est motivée et journalisée.",
+    ]],
+    ['7. Contenus et comportements interdits', [
+      "Sont interdits : produits illégaux, dangereux, contrefaits ou volés ; armes, stupéfiants, médicaments sans autorisation ; contenus haineux, pornographiques ou trompeurs ; faux avis ; contournement des paiements de la plateforme ; collecte de données d’autres utilisateurs ; usurpation d’identité ; tentative de fraude ou d’intrusion.",
+      "HAITIKET peut retirer un contenu, suspendre ou fermer un compte, retenir des fonds liés à une fraude présumée et, si la loi l’exige, transmettre les informations nécessaires aux autorités compétentes.",
+    ]],
+    ['8. Fermeture de boutique ou de Bazar', [
+      "Vous pouvez fermer votre boutique ou votre Bazar. La fermeture définitive retire vos produits de la vente et libère le nom. L’ouverture d’une nouvelle boutique ou d’un nouveau Bazar suit les règles et tarifs en vigueur ; l’abonnement d’une boutique fermée n’est ni remboursé ni transférable.",
+    ]],
+    ['9. Responsabilité', [
+      "HAITIKET met en œuvre les moyens raisonnables pour assurer la disponibilité et la sécurité du service, sans garantie d’absence d’interruption. Dans les limites permises par la loi, HAITIKET n’est pas responsable des transactions conclues hors plateforme, de la qualité des produits vendus par des tiers ni des retards de réseau ou de paiement imputables à des prestataires.",
+    ]],
+    ['10. Modification et contact', [
+      "Les présentes conditions peuvent être mises à jour ; les changements importants vous sont signalés dans l’application. Pour toute question ou réclamation, utilisez la messagerie et le support de l’application.",
+    ]],
+  ];
+
+  static const List<List<Object>> _privacy = [
+    ['A. Qui est responsable de vos données', [
+      "HAITIKET est responsable du traitement des données personnelles collectées via l’application et le site web. Cette politique explique quelles données nous utilisons, pourquoi, avec qui nous les partageons et quels sont vos droits.",
+    ]],
+    ['B. Données que nous collectons', [
+      "Compte : nom, e-mail, téléphone, mot de passe (stocké sous forme protégée), photo de profil, numéro d’utilisateur HAITIKET.",
+      "Vérification d’identité (KYC) : date de naissance, type et images de vos pièces (recto/verso), photo récente, données du tuteur pour les mineurs.",
+      "Transactions : commandes, paiements, écritures du portefeuille, références de paiement, numéros MonCash/NatCash utilisés pour les dépôts et retraits.",
+      "Localisation : position approximative ou précise, uniquement avec votre autorisation, pour afficher les vendeurs proches, calculer les itinéraires et suivre une livraison en cours.",
+      "Contenus : produits, photos, messages échangés, avis, favoris, recherches.",
+      "Données techniques : type d’appareil, version de l’application, journaux d’erreurs, jeton de notification.",
+    ]],
+    ['C. Pourquoi nous les utilisons', [
+      "Fournir le service (compte, commandes, paiements, livraison, messagerie) ; vérifier l’identité des vendeurs et livreurs ; prévenir la fraude et protéger la sécurité des utilisateurs ; envoyer des notifications utiles (commande, paiement, livraison) ; améliorer l’application, notamment les suggestions de recherche, calculées à partir de recherches anonymisées ; respecter nos obligations légales.",
+      "Nous ne vendons pas vos données personnelles.",
+    ]],
+    ['D. Qui peut voir vos données', [
+      "Autres utilisateurs : seules les informations nécessaires à une transaction (nom affiché, nom de boutique ou de Bazar, ville, produits, notes, numéro de commande, position pendant une livraison). Vos pièces KYC, votre e-mail, votre téléphone complet et votre solde ne sont jamais publics.",
+      "Administration HAITIKET : accès restreint et journalisé, uniquement pour la vérification, le support, les litiges et la lutte contre la fraude. Les pièces d’identité sont stockées dans un espace privé.",
+      "Prestataires techniques : hébergement et base de données (Supabase), paiements (Plop Plop et opérateurs mobiles), cartes et itinéraires (Mapbox, OpenStreetMap, OSRM, OpenRouteService, Esri), notifications (Firebase). Ils n’agissent que sur nos instructions pour fournir leur service.",
+      "Autorités : sur demande légale valide, nous pouvons transmettre les informations strictement nécessaires à une enquête, notamment le dossier d’un utilisateur.",
+    ]],
+    ['E. Durée de conservation', [
+      "Les données de compte sont conservées tant que le compte est actif. Les pièces KYC sont conservées le temps nécessaire à la vérification et à la prévention de la fraude, puis supprimées ou archivées selon nos obligations. Les écritures financières sont conservées pour des raisons comptables et de preuve. Vous pouvez demander la suppression de votre compte ; certaines données peuvent être conservées si la loi ou un litige en cours l’exige.",
+    ]],
+    ['F. Sécurité', [
+      "Nous utilisons le chiffrement des échanges (HTTPS), des règles d’accès strictes par utilisateur, un stockage privé pour les pièces d’identité, la séparation des rôles et un journal des actions d’administration. Aucun système n’étant infaillible, protégez votre mot de passe et ne partagez jamais votre code de remise ni vos codes de paiement.",
+    ]],
+    ['G. Vos droits', [
+      "Vous pouvez consulter et corriger vos informations depuis votre profil, demander une copie de vos données, demander la suppression de votre compte, vous opposer à certains usages (notifications, localisation en désactivant l’autorisation dans votre téléphone) et retirer votre consentement. Pour exercer ces droits, contactez le support depuis l’application ; nous répondrons dans un délai raisonnable.",
+    ]],
+    ['H. Mineurs', [
+      "Les mineurs ne peuvent utiliser le service que dans le cadre prévu par la vérification d’identité (avec les pièces du tuteur). Nous ne collectons pas sciemment de données de mineurs en dehors de ce cadre.",
+    ]],
+    ['I. Stockage local et cookies', [
+      "L’application et le site utilisent le stockage local de votre appareil pour conserver votre session, vos préférences (langue, mode sombre) et améliorer les performances. Aucun traceur publicitaire tiers n’est utilisé.",
+    ]],
+    ['J. Transferts et modifications', [
+      "Nos prestataires peuvent traiter des données en dehors d’Haïti ; nous choisissons des prestataires qui appliquent des mesures de sécurité adaptées. Cette politique peut être mise à jour ; en cas de changement important, nous vous en informons dans l’application.",
+    ]],
+  ];
+
+  Widget h(String t) => Padding(padding: const EdgeInsets.only(top: 18, bottom: 6), child: Text(t, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: C.ink)));
+  Widget p(String t) => Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(t, style: TextStyle(fontSize: 14.5, color: C.muted, height: 1.5)));
+
+  List<Widget> block(List<List<Object>> sections) => [
+        for (final s in sections) ...[h(s[0] as String), for (final t in (s[1] as List)) p('$t')],
+      ];
 
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: Text('Conditions et confidentialité', style: TextStyle(fontWeight: FontWeight.w800, color: C.ink))),
         body: ListView(padding: const EdgeInsets.all(18), children: [
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(color: C.tint, borderRadius: BorderRadius.circular(14)),
-            child: const Text('Version provisoire (octobre 2026) : ce texte résume le fonctionnement de HAITIKET et doit être validé par un juriste avant le lancement commercial.', style: TextStyle(color: C.terracotta, fontWeight: FontWeight.w700)),
-          ),
-          h("Conditions d'utilisation"),
-          p("HAITIKET met en relation des acheteurs, des vendeurs (boutiques professionnelles et particuliers du Bazar) et des livreurs en Haïti. Vous vous engagez à fournir des informations exactes, à ne proposer que des articles autorisés et à respecter les autres utilisateurs."),
-          h('Tarifs'),
-          p("Forfait Bazar : 2 USD pour 14 jours, qui couvrent jusqu'à 10 annonces, renouvelable ; sans renouvellement l'annonce est bloquée puis supprimée après 30 jours. Boutique professionnelle : 20 USD par mois. Commission de 2 % sur les ventes. Les frais de livraison sont affichés avant la confirmation de la commande."),
-          h('Paiements'),
-          p("Les achats de commandes utilisent le portefeuille interne HAITIKET dans la devise de la commande (HTG ou USD). Plop Plop est utilisé pour les opérations externes de recharge et de retrait. Les autres frais sont en cours de migration et ne doivent pas être considérés comme entièrement intégrés au portefeuille interne."),
-          h('Litiges'),
-          p("Vous pouvez annuler une commande payée tant que le vendeur ne l'a pas confirmée. Ensuite, utilisez « Signaler un problème » : un administrateur examine le dossier et motive sa décision."),
-          h('Politique de confidentialité'),
-          p("Données collectées : nom, e-mail, téléphone, commune, adresses de livraison, photos que vous publiez, messages liés aux commandes, et votre position uniquement si vous l'autorisez."),
-          p("Finalités : gérer votre compte, traiter vos commandes et paiements, organiser les livraisons, prévenir la fraude et vous assister."),
-          p("Partage : votre adresse et votre téléphone ne sont transmis qu'aux personnes nécessaires à une commande (vendeur, livreur). Les paiements sont traités par notre prestataire. Nous ne vendons pas vos données."),
-          p("Conservation : les données de commande et les écritures comptables sont conservées sans données personnelles après suppression du compte, pour respecter les obligations comptables et traiter d'éventuels litiges."),
-          p("Vos droits : accéder à vos données, les corriger depuis « Mon profil », et supprimer votre compte à tout moment depuis « Mon profil » (impossible tant qu'une commande ou une livraison est en cours)."),
+          Text('Conditions d’utilisation', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: C.ink)),
+          Text('$_updated · version $termsVersion', style: TextStyle(color: C.muted, fontSize: 12)),
+          ...block(_terms),
+          const Divider(height: 40),
+          Text('Politique de confidentialité', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: C.ink)),
+          Text(_updated, style: TextStyle(color: C.muted, fontSize: 12)),
+          ...block(_privacy),
           const SizedBox(height: 30),
         ]),
       );

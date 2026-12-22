@@ -615,7 +615,7 @@ class _MapState extends State<MapScreen> with TickerProviderStateMixin {
           Row(children: [
             Expanded(child: OutlinedButton.icon(onPressed: routing ? null : () => routeTo(s), icon: const Icon(Icons.directions, size: 20), label: Text(routing && isSel ? '…' : 'Itinéraire'))),
             const SizedBox(width: 10),
-            if (pro) Expanded(child: PrimaryButton(label: 'Boutique', onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => ShopScreen(s['id'] as String))))),
+            Expanded(child: PrimaryButton(label: pro ? 'Boutique' : 'Bazar', onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => ShopScreen(s['id'] as String))))),
           ]),
         ]),
       ),

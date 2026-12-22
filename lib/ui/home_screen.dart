@@ -10,6 +10,8 @@ import 'screens4.dart';
 import 'shell.dart';
 import 'widgets.dart';
 import 'mascot.dart';
+import 'home_marquee.dart';
+import 'screens5.dart' show ShopScreen;
 
 class SearchPill extends StatefulWidget {
   final void Function(String) onSubmit;
@@ -21,19 +23,131 @@ class SearchPill extends StatefulWidget {
 
 class _SearchPillState extends State<SearchPill> {
   final c = TextEditingController();
+  final focus = FocusNode();
+  Timer? _debounce;
+  Map<String, dynamic>? sug;
+  bool open = false;
+  int _seq = 0;
+
   @override
-  void dispose() { c.dispose(); super.dispose(); }
+  void initState() {
+    super.initState();
+    focus.addListener(() {
+      if (focus.hasFocus) {
+        load(c.text);
+      } else {
+        Future.delayed(const Duration(milliseconds: 250), () {
+          if (mounted && !focus.hasFocus) setState(() => open = false);
+        });
+      }
+    });
+  }
+
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
-    decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(32), border: Border.all(color: C.line), boxShadow: const [BoxShadow(color: Color(0x14000000), blurRadius: 8, offset: Offset(0, 3))]),
-    child: Row(children: [
-      Icon(Icons.search, color: C.muted, size: 30),
-      const SizedBox(width: 12),
-      Expanded(child: TextField(controller: c, onChanged: widget.onChanged, onSubmitted: widget.onSubmit, decoration: InputDecoration(hintText: tr("Que recherchez-vous aujourd'hui ?"), border: InputBorder.none, enabledBorder: InputBorder.none, filled: false, isDense: true))),
-      PrimaryButton(label: tr('Rechercher'), onPressed: () => widget.onSubmit(c.text)),
-    ]),
-  );
+  void dispose() {
+    _debounce?.cancel();
+    focus.dispose();
+    c.dispose();
+    super.dispose();
+  }
+
+  void load(String q) {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 220), () async {
+      final seq = ++_seq;
+      final r = await Repo.searchSuggestions(q.trim());
+      if (!mounted || seq != _seq || !focus.hasFocus) return;
+      setState(() {
+        sug = r;
+        open = true;
+      });
+    });
+  }
+
+  void submit(String q) {
+    setState(() => open = false);
+    focus.unfocus();
+    if (q.trim().length >= 3) Repo.logSearch(q);
+    widget.onSubmit(q);
+  }
+
+  List<Widget> rows() {
+    final s = sug;
+    if (s == null) return [];
+    List<Map<String, dynamic>> m(String k) => ((s[k] as List?) ?? const []).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+    final out = <Widget>[];
+    Widget head(String t) => Padding(padding: const EdgeInsets.fromLTRB(14, 10, 14, 2), child: Text(t, style: TextStyle(color: C.muted, fontWeight: FontWeight.w800, fontSize: 12)));
+    Widget row(IconData i, String t, VoidCallback f, {String? sub, Color? color}) => ListTile(dense: true, visualDensity: VisualDensity.compact, leading: Icon(i, color: color ?? C.green, size: 20), title: Text(t, maxLines: 1, overflow: TextOverflow.ellipsis), subtitle: sub == null ? null : Text(sub), onTap: f);
+    final shops = m('shops');
+    if (shops.isNotEmpty) {
+      out.add(head('Boutiques et Bazars'));
+      for (final x in shops) {
+        final k = x['kind'] == 'personal' ? SellerKind.bazar : (x['kind'] == 'platform' ? SellerKind.official : SellerKind.pro);
+        out.add(row(k.icon, '${x['name']}', () {
+          setState(() => open = false);
+          focus.unfocus();
+          Navigator.of(context).push(MaterialPageRoute(builder: (_) => ShopScreen('${x['id']}')));
+        }, sub: k.label, color: k.color));
+      }
+    }
+    final prods = m('products');
+    if (prods.isNotEmpty) {
+      out.add(head('Articles'));
+      for (final x in prods) {
+        out.add(row(Icons.shopping_bag_outlined, '${x['name']}', () { c.text = '${x['name']}'; submit('${x['name']}'); }, sub: x['source'] == 'bazar' ? 'Bazar' : 'Marketplace'));
+      }
+    }
+    final cats = ((s['categories'] as List?) ?? const []).map((e) => '$e').toList();
+    if (cats.isNotEmpty) {
+      out.add(head('Rayons'));
+      for (final x in cats) {
+        out.add(row(Icons.category_outlined, x, () { c.text = x; submit(x); }));
+      }
+    }
+    final trend = ((s['trending'] as List?) ?? const []).map((e) => '$e').toList();
+    if (trend.isNotEmpty) {
+      out.add(head('Recherches fréquentes'));
+      for (final x in trend) {
+        out.add(row(Icons.trending_up, x, () { c.text = x; submit(x); }, color: C.terracotta));
+      }
+    }
+    return out;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final r = open ? rows() : <Widget>[];
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Container(
+        padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+        decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(32), border: Border.all(color: C.line), boxShadow: const [BoxShadow(color: Color(0x14000000), blurRadius: 8, offset: Offset(0, 3))]),
+        child: Row(children: [
+          Icon(Icons.search, color: C.muted, size: 30),
+          const SizedBox(width: 12),
+          Expanded(
+            child: TextField(
+              controller: c,
+              focusNode: focus,
+              onChanged: (v) {
+                widget.onChanged?.call(v);
+                load(v);
+              },
+              onSubmitted: submit,
+              decoration: InputDecoration(hintText: tr("Que recherchez-vous aujourd'hui ?"), border: InputBorder.none, enabledBorder: InputBorder.none, filled: false, isDense: true),
+            ),
+          ),
+          PrimaryButton(label: tr('Rechercher'), onPressed: () => submit(c.text)),
+        ]),
+      ),
+      if (r.isNotEmpty)
+        Container(
+          margin: const EdgeInsets.only(top: 6),
+          constraints: const BoxConstraints(maxHeight: 360),
+          decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(18), border: Border.all(color: C.line), boxShadow: const [BoxShadow(color: Color(0x1A000000), blurRadius: 12, offset: Offset(0, 4))]),
+          child: ListView(shrinkWrap: true, padding: const EdgeInsets.only(bottom: 6), children: r),
+        ),
+    ]);
+  }
 }
 
 class HomeScreen extends StatefulWidget {
@@ -45,7 +159,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeState extends State<HomeScreen> {
   Timer? timer;
-  late Future<List<Map<String, dynamic>>> disc = Repo.discover();
+  late Future<List<Map<String, dynamic>>> disc = Repo.discover(take: 24);
 
   void go(Sec s) => widget.go(s);
 
@@ -54,7 +168,7 @@ class _HomeState extends State<HomeScreen> {
     super.initState();
     // Nouvelle sélection variée (Marketplace et Bazar) toutes les 15 minutes.
     timer = Timer.periodic(const Duration(minutes: 15), (_) {
-      if (mounted) setState(() => disc = Repo.discover());
+      if (mounted) setState(() => disc = Repo.discover(take: 24));
     });
   }
 
@@ -191,13 +305,20 @@ class _HomeState extends State<HomeScreen> {
           if (items.isEmpty) {
             return EmptyState(title: 'Aucun produit publié pour le moment', text: 'Les produits des boutiques vérifiées apparaîtront ici dès leur publication.', action: 'Ouvrir ma boutique', onAction: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ShopRequestScreen())));
           }
-          return ProductGrid(items);
+          return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('À découvrir maintenant', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: C.ink)),
+            Text('Marketplace et Bazar mélangés · faites glisser, touchez un produit pour agir', style: TextStyle(color: C.muted, fontSize: 12)),
+            const SizedBox(height: 10),
+            DiscoverMarquee(items),
+            const SizedBox(height: 14),
+            ProductGrid(items),
+          ]);
         },
       ),
     ];
     return RefreshIndicator(
       onRefresh: () async {
-        setState(() => disc = Repo.discover());
+        setState(() => disc = Repo.discover(take: 24));
         await disc;
       },
       child: ListView(padding: const EdgeInsets.fromLTRB(18, 28, 18, 40), children: [for (var i = 0; i < kids.length; i++) FadeSlideIn(index: i, child: kids[i])]),

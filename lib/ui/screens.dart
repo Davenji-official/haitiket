@@ -120,7 +120,10 @@ class _MarketplaceState extends State<MarketplaceScreen> {
           return ListView(padding: const EdgeInsets.all(18), children: [
             MascotHeader(mascot: Mascot.boutiques, title: tr('Marketplace'), subtitle: 'Produits des boutiques professionnelles vérifiées.', action: _mapButton(context, 'pro')),
             const SizedBox(height: 8),
-            _promo(context, tr('Vous êtes commerçant ?'), 'Boutique professionnelle : 20 USD / mois. Vitrine, stock, commandes et livraison HAITIKET.', tr('Ouvrir ma boutique'), Icons.storefront, () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ShopRequestScreen()))),
+            FutureBuilder<List<Map<String, dynamic>>>(
+              future: Repo.myShops(),
+              builder: (_, snap) => (snap.data ?? const []).any((x) => x['kind'] != 'personal') ? const SizedBox.shrink() : _promo(context, tr('Vous êtes commerçant ?'), 'Boutique professionnelle : 20 USD / mois. Vitrine, stock, commandes et livraison HAITIKET.', tr('Ouvrir ma boutique'), Icons.storefront, () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ShopRequestScreen()))),
+            ),
             SearchPill(onChanged: liveSearch, onSubmit: (v) { searchDebounce?.cancel(); Repo.search.value = v; }),
             if (q.trim().length >= 2) FutureBuilder<List<Map<String, dynamic>>>(
               future: Repo.searchShops(q),
@@ -248,7 +251,10 @@ class _BazarState extends State<BazarScreen> {
         child: ListView(padding: const EdgeInsets.all(18), children: [
           MascotHeader(mascot: Mascot.bazar, title: 'Bazar', subtitle: 'Achetez et vendez entre particuliers : paiement et livraison HAITIKET comme en boutique.', action: _mapButton(context, 'personal')),
           const SizedBox(height: 8),
-          _promo(context, tr('Vous êtes particulier ?'), 'Publiez vos articles : 2 USD pour 14 jours couvrent jusqu’à 10 annonces, sans boutique professionnelle.', tr('Publier une annonce'), Icons.local_offer, () => startBazarListing(context)),
+          FutureBuilder<List<Map<String, dynamic>>>(
+            future: Repo.myShops(),
+            builder: (_, snap) => (snap.data ?? const []).any((x) => x['kind'] == 'personal') ? const SizedBox.shrink() : _promo(context, tr('Vous êtes particulier ?'), 'Publiez vos articles : 2 USD pour 14 jours couvrent jusqu’à 10 annonces, sans boutique professionnelle.', tr('Publier une annonce'), Icons.local_offer, () => startBazarListing(context)),
+          ),
           Align(alignment: Alignment.centerRight, child: FilterChip(avatar: const Icon(Icons.near_me, size: 18), label: Text(tr('Près de moi')), selected: nearby, onSelected: toggleNearby)),
           const SizedBox(height: 12),
           if (!Config.configured)
