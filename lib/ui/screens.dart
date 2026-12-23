@@ -372,8 +372,9 @@ class _NetworkState extends State<NetworkScreen> {
   Widget formList(String? kycStatus, Map<String, dynamic>? courierApp) => ListView(padding: const EdgeInsets.all(18), children: [
         MascotHeader(mascot: widget.kycOnly ? Mascot.profile : Mascot.orders, title: widget.kycOnly ? 'Vérification d’identité' : 'HAITIKET Network', subtitle: widget.kycOnly ? 'Une seule fois : elle débloque la vente (boutique ou Bazar) et protège acheteurs et vendeurs.' : 'Devenez livreur indépendant. Chaque mission affiche votre rémunération avant acceptation.'),
         if (!widget.kycOnly && courierApp?['status'] == 'approved') CourierTransportsCard(application: courierApp!, onSaved: () => setState(() => statusF = _loadStatus())),
-        if (!widget.kycOnly && courierApp != null && courierApp['status'] != 'approved' && courierApp['status'] != 'rejected') Container(margin: const EdgeInsets.only(bottom: 8), padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: C.tint, borderRadius: BorderRadius.circular(16)), child: const Text('Candidature livreur envoyée : en cours d’examen par l’administration. Inutile de la renvoyer.', style: TextStyle(fontWeight: FontWeight.w700))),
-        if (!widget.kycOnly && (courierApp == null || courierApp['status'] == 'rejected')) ...[
+        if (!widget.kycOnly && courierApp != null && (courierApp['status'] == 'submitted' || courierApp['status'] == 'verifying')) Container(margin: const EdgeInsets.only(bottom: 8), padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: C.tint, borderRadius: BorderRadius.circular(16)), child: const Text('Candidature livreur envoyée : en cours d’examen par l’administration. Inutile de la renvoyer.', style: TextStyle(fontWeight: FontWeight.w700))),
+        if (!widget.kycOnly && courierApp != null && courierApp['status'] == 'suspended') Container(margin: const EdgeInsets.only(bottom: 8), padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: C.tint, borderRadius: BorderRadius.circular(16)), child: const Text('Votre compte livreur est suspendu. Contactez le support HAITIKET.', style: TextStyle(fontWeight: FontWeight.w700))),
+        if (!widget.kycOnly && (courierApp == null || courierApp['status'] == 'rejected' || courierApp['status'] == 'withdrawn')) ...[
         Field(name, 'Nom complet'),
         Field(phone, 'Téléphone', type: TextInputType.phone),
         DropdownButtonFormField<String>(
@@ -412,7 +413,7 @@ class _NetworkState extends State<NetworkScreen> {
         OutlinedButton.icon(onPressed: () async { try { final p = await pickKycImage('photo_recente', camera: true); if (p != null) setState(() => recentPhotoPath = p); } catch (e) { if (mounted) toast(context, Repo.err(e)); } }, icon: const Icon(Icons.camera_alt_outlined), label: Text(recentPhotoPath == null ? 'Prendre une photo récente de moi' : 'Photo récente ajoutée ✓')),
         FilledButton.tonal(onPressed: kycBusy || kycSubmitted ? null : submitKyc, child: Text(kycSubmitted ? 'Dossier KYC envoyé' : kycBusy ? 'Envoi du dossier…' : 'Envoyer le dossier KYC à l’administration')),
         ],
-        if (!widget.kycOnly && (courierApp == null || courierApp['status'] == 'rejected')) ...[
+        if (!widget.kycOnly && (courierApp == null || courierApp['status'] == 'rejected' || courierApp['status'] == 'withdrawn')) ...[
           const SizedBox(height: 12),
           FilledButton(onPressed: busy ? null : submit, child: Text(busy ? 'Envoi…' : 'Envoyer ma candidature')),
           const SizedBox(height: 16),

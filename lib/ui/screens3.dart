@@ -564,7 +564,7 @@ class _CourierState extends State<CourierScreen> with WidgetsBindingObserver {
                   const EmptyState(title: 'Vous avez arrêté les livraisons', text: 'Votre historique est conservé. Vous pouvez redevenir livreur à tout moment en déposant une nouvelle candidature.'),
                   const SizedBox(height: 8),
                   FilledButton.icon(
-                    onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const NetworkScreen())).then((_) => reload()),
+                    onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => Scaffold(appBar: AppBar(title: Text('Devenir livreur', style: TextStyle(fontWeight: FontWeight.w800, color: C.ink))), body: const NetworkScreen()))).then((_) => reload()),
                     icon: const Icon(Icons.two_wheeler),
                     label: const Text('Redevenir livreur'),
                   ),
