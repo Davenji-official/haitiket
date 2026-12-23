@@ -499,6 +499,45 @@ class Repo {
     }
   }
 
+  static Future<Map<String, dynamic>?> currentAmbiance() async {
+    try {
+      final r = await _c.rpc('current_ambiance_v91');
+      return r is Map ? Map<String, dynamic>.from(r) : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<Map<String, dynamic>> adminGetAmbiance() async =>
+      Map<String, dynamic>.from(await _c.rpc('admin_get_ambiance_v91') as Map);
+
+  static Future<void> adminSetAmbiance(Map<String, dynamic> cfg) async {
+    await _c.rpc('admin_set_ambiance_v91', params: {'p_config': cfg});
+  }
+
+  /// Téléverse une pièce KYC POUR un utilisateur (administration) : le fichier est rangé dans le dossier de l'utilisateur.
+  static Future<String> adminUploadKycFile(String userId, String kind, Uint8List bytes, String ext) async {
+    final e = ['jpg', 'jpeg', 'png', 'webp', 'pdf'].contains(ext) ? ext : 'jpg';
+    final mime = e == 'pdf' ? 'application/pdf' : (e == 'png' ? 'image/png' : (e == 'webp' ? 'image/webp' : 'image/jpeg'));
+    final path = '$userId/${DateTime.now().microsecondsSinceEpoch}_admin_$kind.$e';
+    await _c.storage.from('kyc-private').uploadBinary(path, bytes, fileOptions: FileOptions(contentType: mime, upsert: false));
+    return path;
+  }
+
+  static Future<void> adminKycUpdate(String kycId, Map<String, dynamic> fields, String reason) async {
+    await _c.rpc('admin_kyc_update_v91', params: {'p_kyc': kycId, 'p_fields': fields, 'p_reason': reason});
+  }
+
+  static Future<void> adminUpdateUserProfile(String userId, String name, String phone, String wa, String city, String reason) async {
+    await _c.rpc('admin_update_user_profile', params: {'p_user': userId, 'p_display_name': name, 'p_phone': phone, 'p_whatsapp': wa, 'p_city': city, 'p_reason': reason});
+  }
+
+  static Future<void> adminRemoveKycFile(String path) async {
+    try {
+      await _c.storage.from('kyc-private').remove([path]);
+    } catch (_) {}
+  }
+
   static Future<Map<String, dynamic>> p2pFeeInfo() async {
     try {
       return Map<String, dynamic>.from(await _c.rpc('p2p_fee_info') as Map);
