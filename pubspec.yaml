@@ -22,6 +22,7 @@ dependencies:
   mobile_scanner: ^5.2.3
   pdf: ^3.11.1
   crypto: ^3.0.3
+  audioplayers: ^6.1.0
   local_auth: ^2.3.0
   printing: ^5.13.4
 dev_dependencies:
