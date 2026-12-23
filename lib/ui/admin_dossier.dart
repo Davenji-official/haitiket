@@ -1,6 +1,8 @@
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:http/http.dart' as http;
+import 'package:image_picker/image_picker.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
@@ -95,6 +97,123 @@ class _AdminDossierScreenState extends State<AdminDossierScreen> {
       _urls.clear();
       if (mounted) {
         toast(context, 'Élément supprimé.');
+        reload();
+      }
+    } catch (e) {
+      if (mounted) toast(context, Repo.err(e));
+    }
+  }
+
+  // ------------------------------------------------------------------ ÉDITION (administration)
+  Future<void> replaceKycFile(Map<String, dynamic> k, String field, String label, String source) async {
+    try {
+      Uint8List? bytes;
+      String ext = 'jpg';
+      if (source == 'file') {
+        final r = await FilePicker.platform.pickFiles(type: FileType.custom, allowedExtensions: const ['jpg', 'jpeg', 'png', 'webp', 'pdf'], withData: true);
+        if (r == null || r.files.isEmpty) return;
+        bytes = r.files.first.bytes;
+        ext = (r.files.first.extension ?? 'jpg').toLowerCase();
+      } else {
+        final x = await ImagePicker().pickImage(source: source == 'camera' ? ImageSource.camera : ImageSource.gallery, imageQuality: 88, maxWidth: 2200);
+        if (x == null) return;
+        bytes = await x.readAsBytes();
+        ext = x.name.contains('.') ? x.name.split('.').last.toLowerCase() : 'jpg';
+      }
+      if (bytes == null) return;
+      if (!mounted) return;
+      final reason = await askText(context, 'Motif : $label', hint: 'Ex. photo illisible corrigée à la demande de l’utilisateur');
+      if (reason == null || reason.trim().length < 3) return;
+      final old = '${k[field] ?? ''}';
+      final path = await Repo.adminUploadKycFile(widget.userId, field, bytes, ext);
+      await Repo.adminKycUpdate('${k['id']}', {field: path}, reason.trim());
+      if (old.isNotEmpty) await Repo.adminRemoveKycFile(old);
+      _urls.clear();
+      if (mounted) {
+        toast(context, '$label mis à jour.');
+        reload();
+      }
+    } catch (e) {
+      if (mounted) toast(context, Repo.err(e));
+    }
+  }
+
+  Future<void> editKycInfo(Map<String, dynamic> k) async {
+    final dob = TextEditingController(text: '${k['date_of_birth'] ?? ''}');
+    final gName = TextEditingController(text: '${k['guardian_full_name'] ?? ''}');
+    final gDob = TextEditingController(text: '${k['guardian_date_of_birth'] ?? ''}');
+    final note = TextEditingController(text: '${k['review_note'] ?? ''}');
+    final reason = TextEditingController();
+    String? type = k['identity_document_type'] as String?;
+    String status = '${k['status'] ?? 'pending'}';
+    const types = {'cin_ninu': 'CIN / NINU', 'passport': 'Passeport', 'drivers_license': 'Permis de conduire', 'birth_certificate': 'Acte de naissance', 'minor_guardian': 'Mineur (pièce du tuteur)'};
+    const statuses = {'pending': 'En attente', 'approved': 'Approuvé', 'rejected': 'Refusé', 'needs_changes': 'À corriger'};
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dlg) => StatefulBuilder(
+        builder: (dlg, setD) => AlertDialog(
+          title: const Text('Modifier le dossier KYC'),
+          content: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              TextField(controller: dob, decoration: const InputDecoration(labelText: 'Date de naissance (AAAA-MM-JJ)')),
+              DropdownButtonFormField<String?>(value: type, isExpanded: true, decoration: const InputDecoration(labelText: 'Type de pièce'), items: [for (final e in types.entries) DropdownMenuItem(value: e.key, child: Text(e.value))], onChanged: (v) => setD(() => type = v)),
+              TextField(controller: gName, decoration: const InputDecoration(labelText: 'Nom du tuteur')),
+              TextField(controller: gDob, decoration: const InputDecoration(labelText: 'Naissance du tuteur (AAAA-MM-JJ)')),
+              DropdownButtonFormField<String>(value: status, isExpanded: true, decoration: const InputDecoration(labelText: 'Statut'), items: [for (final e in statuses.entries) DropdownMenuItem(value: e.key, child: Text(e.value))], onChanged: (v) => setD(() => status = v ?? status)),
+              TextField(controller: note, decoration: const InputDecoration(labelText: 'Note pour l’utilisateur')),
+              TextField(controller: reason, decoration: const InputDecoration(labelText: 'Motif (obligatoire)')),
+            ]),
+          ),
+          actions: [TextButton(onPressed: () => Navigator.pop(dlg, false), child: const Text('Annuler')), FilledButton(onPressed: () => Navigator.pop(dlg, true), child: const Text('Enregistrer'))],
+        ),
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await Repo.adminKycUpdate('${k['id']}', {
+        'date_of_birth': dob.text.trim(),
+        'identity_document_type': type,
+        'guardian_full_name': gName.text.trim(),
+        'guardian_date_of_birth': gDob.text.trim(),
+        'status': status,
+        'review_note': note.text.trim(),
+      }, reason.text.trim());
+      if (mounted) {
+        toast(context, 'Dossier KYC mis à jour.');
+        reload();
+      }
+    } catch (e) {
+      if (mounted) toast(context, Repo.err(e));
+    }
+  }
+
+  Future<void> editProfileInfo(Map<String, dynamic> p) async {
+    final name = TextEditingController(text: '${p['display_name'] ?? ''}');
+    final phone = TextEditingController(text: '${p['phone'] ?? ''}');
+    final wa = TextEditingController(text: '${p['whatsapp'] ?? ''}');
+    final city = TextEditingController(text: '${p['city'] ?? ''}');
+    final reason = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dlg) => AlertDialog(
+        title: const Text('Modifier le profil'),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            TextField(controller: name, decoration: const InputDecoration(labelText: 'Nom')),
+            TextField(controller: phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Téléphone d’appel')),
+            TextField(controller: wa, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'WhatsApp')),
+            TextField(controller: city, decoration: const InputDecoration(labelText: 'Ville')),
+            TextField(controller: reason, decoration: const InputDecoration(labelText: 'Motif (obligatoire)')),
+          ]),
+        ),
+        actions: [TextButton(onPressed: () => Navigator.pop(dlg, false), child: const Text('Annuler')), FilledButton(onPressed: () => Navigator.pop(dlg, true), child: const Text('Enregistrer'))],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await Repo.adminUpdateUserProfile(widget.userId, name.text, phone.text, wa.text, city.text, reason.text);
+      if (mounted) {
+        toast(context, 'Profil mis à jour.');
         reload();
       }
     } catch (e) {
@@ -232,12 +351,26 @@ class _AdminDossierScreenState extends State<AdminDossierScreen> {
 
   Widget kycDoc(Map<String, dynamic> k, String field, String label) {
     final path = '${k[field] ?? ''}';
-    if (path.isEmpty) return const SizedBox.shrink();
+    PopupMenuButton<String> source(String title) => PopupMenuButton<String>(
+          tooltip: title,
+          onSelected: (v) => replaceKycFile(k, field, label, v),
+          itemBuilder: (_) => const [
+            PopupMenuItem(value: 'camera', child: Text('Appareil photo')),
+            PopupMenuItem(value: 'gallery', child: Text('Galerie photos')),
+            PopupMenuItem(value: 'file', child: Text('Fichier (image ou PDF)')),
+          ],
+          child: Padding(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6), child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(path.isEmpty ? Icons.add_a_photo_outlined : Icons.swap_horiz, size: 18, color: C.green), const SizedBox(width: 4), Text(title, style: TextStyle(color: C.green, fontWeight: FontWeight.w700))])),
+        );
+    if (path.isEmpty) {
+      if (field == 'guardian_document_path' && '${k['guardian_full_name'] ?? ''}'.isEmpty) return const SizedBox.shrink();
+      return Padding(padding: const EdgeInsets.only(top: 6), child: Row(children: [Expanded(child: Text('$label : aucun fichier', style: TextStyle(color: C.muted))), source('Ajouter')]));
+    }
     return Padding(
       padding: const EdgeInsets.only(top: 8),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           Expanded(child: Text(label, style: const TextStyle(fontWeight: FontWeight.w800))),
+          source('Remplacer'),
           TextButton.icon(onPressed: () => deleteItem('kyc_file', '${k['id']}', label, field: field), icon: const Icon(Icons.delete_outline, color: Colors.redAccent, size: 18), label: const Text('Supprimer ce fichier', style: TextStyle(color: Colors.redAccent))),
         ]),
         FutureBuilder<String?>(
@@ -303,6 +436,7 @@ class _AdminDossierScreenState extends State<AdminDossierScreen> {
                   const SizedBox(height: 4),
                   Text('Toutes les informations de ce compte sont regroupées ici. Le bouton imprimante génère un PDF complet avec les pièces de vérification.', style: TextStyle(color: C.muted, fontSize: 12)),
                   const SizedBox(height: 10),
+                  Align(alignment: Alignment.centerLeft, child: Padding(padding: const EdgeInsets.only(bottom: 8), child: FilledButton.tonalIcon(onPressed: () => editProfileInfo(profile), icon: const Icon(Icons.edit_outlined), label: const Text('Modifier le profil de l’utilisateur')))),
                   section('Identité et compte', [
                     kv('Identifiant', widget.userId),
                     kv('Numéro d’utilisateur', profile['user_number'] == null ? '—' : 'HT-${profile['user_number']}'),
@@ -321,6 +455,7 @@ class _AdminDossierScreenState extends State<AdminDossierScreen> {
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                           Row(children: [
                             Expanded(child: Text('Dossier du ${_dt(k['created_at'])} — statut : ${k['status']}', style: const TextStyle(fontWeight: FontWeight.w900))),
+                            TextButton.icon(onPressed: () => editKycInfo(k), icon: const Icon(Icons.edit_outlined, size: 18), label: const Text('Modifier')),
                             TextButton.icon(onPressed: () => deleteItem('kyc_record', '${k['id']}', 'le dossier KYC entier'), icon: const Icon(Icons.delete_forever_outlined, color: Colors.redAccent, size: 18), label: const Text('Supprimer le dossier', style: TextStyle(color: Colors.redAccent))),
                           ]),
                           kv('Date de naissance', k['date_of_birth']),

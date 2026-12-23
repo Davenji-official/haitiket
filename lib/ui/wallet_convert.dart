@@ -66,7 +66,10 @@ class _ConvertSheetState extends State<_ConvertSheet> {
     }
     try {
       final q = await Repo.walletConversionQuote(from, m);
-      if (mounted) setState(() { quote = q; error = null; });
+      if (mounted) {
+        final low = from == 'HTG' && (q['to_minor'] as num) < 100;
+        setState(() { quote = q; error = low ? 'Minimum de conversion : l’équivalent de 1 USD (environ ${(q['rate'] as num).ceil()} HTG au taux actuel).' : null; });
+      }
     } catch (e) {
       if (mounted) setState(() { quote = null; error = Repo.err(e); });
     }
@@ -76,7 +79,8 @@ class _ConvertSheetState extends State<_ConvertSheet> {
     final m = minor;
     if (m == null || m <= 0) return setState(() => error = 'Entrez un montant.');
     if (from == 'USD' && m < 100) return setState(() => error = 'Minimum de conversion : 1 USD.');
-    if (from == 'HTG' && m < 2000) return setState(() => error = 'Minimum de conversion : 20 HTG.');
+    final qq = quote;
+    if (from == 'HTG' && qq != null && (qq['to_minor'] as num) < 100) return setState(() => error = 'Minimum de conversion : l’équivalent de 1 USD (environ ${(qq['rate'] as num).ceil()} HTG au taux actuel).');
     if (m > available) return setState(() => error = 'Solde $from insuffisant.');
     setState(() { busy = true; error = null; });
     try {

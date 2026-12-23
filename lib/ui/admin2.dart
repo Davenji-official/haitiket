@@ -6,6 +6,7 @@ import '../theme.dart';
 import 'screens5.dart';
 import 'widgets.dart';
 import 'mascot.dart';
+import 'admin_ambiance.dart';
 
 class AdminDashboardTab extends StatefulWidget {
   const AdminDashboardTab({super.key});
@@ -154,6 +155,11 @@ class _DashState extends State<AdminDashboardTab> {
                     );
                   }
                 },
+              ),
+              FilledButton.icon(
+                icon: const Icon(Icons.celebration_outlined),
+                label: const Text('Ambiances & animations (fêtes, saisons)'),
+                onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AdminAmbianceScreen())),
               ),
               OutlinedButton.icon(
                 icon: const Icon(Icons.account_balance_outlined),
