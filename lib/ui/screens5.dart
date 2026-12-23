@@ -62,12 +62,24 @@ Future<String?> askText(BuildContext c, String title, {String hint = '', bool ob
 Future<void> showPin(BuildContext context, String orderId, String label, {String role = 'customer'}) async {
   try {
     final pin = await Repo.orderPinAs(orderId, role);
+    final st = await Repo.orderCodeState(orderId);
+    final used = role == 'seller' ? st['pickup_used'] == true : st['delivery_used'] == true;
     if (!context.mounted) return;
     showDialog<void>(
       context: context,
       builder: (d) => AlertDialog(
         title: Text(label),
-        content: pin == null
+        content: used
+            ? Column(mainAxisSize: MainAxisSize.min, children: [
+                Opacity(opacity: 0.25, child: Column(children: [
+                  Text(pin ?? '------', style: TextStyle(fontSize: 40, fontWeight: FontWeight.w900, letterSpacing: 8, color: C.ink, decoration: TextDecoration.lineThrough)),
+                  const SizedBox(height: 10),
+                  Container(width: 190, height: 190, color: Colors.grey.shade400, child: const Icon(Icons.qr_code_2, size: 150, color: Colors.white)),
+                ])),
+                const SizedBox(height: 12),
+                Container(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6), decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(20)), child: const Text('Code déjà utilisé ✓ — il ne peut plus servir', style: TextStyle(fontWeight: FontWeight.w800))),
+              ])
+            : pin == null
             ? const Text("Aucun code disponible pour le moment. Il apparaît une fois la commande payée et confirmée.")
             : Column(mainAxisSize: MainAxisSize.min, children: [
                 Text(pin, style: TextStyle(fontSize: 40, fontWeight: FontWeight.w900, letterSpacing: 8, color: C.ink)),

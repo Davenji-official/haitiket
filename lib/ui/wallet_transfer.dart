@@ -34,7 +34,7 @@ class _TransferSheetState extends State<_TransferSheet> {
   Map<String, dynamic>? recipient;
   List<Map<String, dynamic>> suggestions = [];
   bool busy = false, searching = false;
-  String? searchError;
+  String? searchError, formError;
   Timer? _debounce;
   int _searchSeq = 0;
   final String request = _uuid();
@@ -127,10 +127,11 @@ class _TransferSheetState extends State<_TransferSheet> {
   Future<void> send() async {
     final m = minor;
     final r = recipient;
-    if (r == null) return toast(context, 'Choisissez d’abord le destinataire dans la liste.');
-    if (m == null || m < 100) return toast(context, 'Montant minimum : 1 $currency.');
+    if (r == null) return setState(() => searchError = 'Choisissez d’abord le destinataire dans la liste.');
+    if (m == null || m < 100) return setState(() => formError = 'Montant minimum : 1 $currency.');
+    setState(() => formError = null);
     final fee = feeFor(m);
-    if (m + fee > available) return toast(context, 'Solde $currency insuffisant (frais de ${money(fee, currency)} inclus).');
+    if (m + fee > available) return setState(() => formError = 'Solde $currency insuffisant (frais de ${money(fee, currency)} inclus).');
     final ok = await showDialog<bool>(
       context: context,
       builder: (d) => AlertDialog(
@@ -144,14 +145,13 @@ class _TransferSheetState extends State<_TransferSheet> {
     try {
       await Repo.walletTransfer('${r['id']}', currency, m, request, note: note.text);
       if (mounted) {
-        toast(context, 'Transfert envoyé à ${r['name']}.');
-        Navigator.pop(context, true);
+        final nav = Navigator.of(context);
+        final messenger = ScaffoldMessenger.of(context);
+        nav.pop(true);
+        messenger.showSnackBar(SnackBar(content: Text('Transfert envoyé à ${r['name']}.')));
       }
     } catch (e) {
-      if (mounted) {
-        toast(context, Repo.err(e));
-        setState(() => busy = false);
-      }
+      if (mounted) setState(() { formError = Repo.err(e); busy = false; });
     }
   }
 
@@ -212,6 +212,7 @@ class _TransferSheetState extends State<_TransferSheet> {
             TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), onChanged: (_) => setState(() {}), decoration: InputDecoration(labelText: 'Montant en $currency (minimum 1)')),
             TextField(controller: note, maxLength: 140, decoration: const InputDecoration(labelText: 'Message (facultatif)')),
             if ((minor ?? 0) >= 100) Padding(padding: const EdgeInsets.only(bottom: 6), child: Text(feeFor(minor!) > 0 ? 'Frais : ${money(feeFor(minor!), currency)} · total débité : ${money(minor! + feeFor(minor!), currency)}' : 'Aucun frais de transfert.', style: TextStyle(color: C.muted, fontSize: 12))),
+            if (formError != null) Padding(padding: const EdgeInsets.only(bottom: 6), child: Text(formError!, style: const TextStyle(color: Colors.redAccent, fontWeight: FontWeight.w700))),
             SizedBox(width: double.infinity, child: FilledButton(onPressed: busy || recipient == null ? null : send, child: Text(busy ? 'Un instant…' : 'Envoyer'))),
           ]),
         ),

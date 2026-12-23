@@ -11,6 +11,7 @@ import 'order_groups.dart';
 import 'order_progress.dart';
 import 'screens.dart' show NetworkScreen;
 import 'qr_scan.dart';
+import 'feedback_sound.dart';
 import 'tours_widget.dart';
 import '../data/repo.dart';
 import '../theme.dart';
@@ -505,7 +506,13 @@ class _CourierState extends State<CourierScreen> with WidgetsBindingObserver {
       final ok = payload != null
           ? (pickup ? await Repo.confirmPickupQr(j['id'] as String, payload) : await Repo.confirmDeliveryQr(j['id'] as String, payload))
           : (pickup ? await Repo.confirmPickup(j['id'] as String, pin!) : await Repo.confirmDelivery(j['id'] as String, pin!));
-      if (mounted) toast(context, ok ? (pickup ? 'Collecte confirmée.' : 'Remise confirmée.') : 'Code incorrect.');
+      if (mounted) {
+        if (ok) {
+          await Confirm.flash(context, pickup ? 'Collecte confirmée' : 'Remise confirmée');
+        } else {
+          toast(context, 'Code incorrect ou déjà utilisé.');
+        }
+      }
       reload();
     } catch (e) {
       if (mounted) toast(context, Repo.err(e));

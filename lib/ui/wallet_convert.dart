@@ -74,22 +74,21 @@ class _ConvertSheetState extends State<_ConvertSheet> {
 
   Future<void> submit() async {
     final m = minor;
-    if (m == null || m <= 0) return toast(context, 'Entrez un montant.');
-    if (from == 'USD' && m < 100) return toast(context, 'Minimum de conversion : 1 USD.');
-    if (from == 'HTG' && m < 2000) return toast(context, 'Minimum de conversion : 20 HTG.');
-    if (m > available) return toast(context, 'Solde $from insuffisant.');
-    setState(() => busy = true);
+    if (m == null || m <= 0) return setState(() => error = 'Entrez un montant.');
+    if (from == 'USD' && m < 100) return setState(() => error = 'Minimum de conversion : 1 USD.');
+    if (from == 'HTG' && m < 2000) return setState(() => error = 'Minimum de conversion : 20 HTG.');
+    if (m > available) return setState(() => error = 'Solde $from insuffisant.');
+    setState(() { busy = true; error = null; });
     try {
       await Repo.walletConvert(from, m, request);
       if (mounted) {
-        toast(context, 'Conversion effectuée.');
-        Navigator.pop(context, true);
+        final nav = Navigator.of(context);
+        final messenger = ScaffoldMessenger.of(context);
+        nav.pop(true);
+        messenger.showSnackBar(const SnackBar(content: Text('Conversion effectuée.')));
       }
     } catch (e) {
-      if (mounted) {
-        toast(context, Repo.err(e));
-        setState(() => busy = false);
-      }
+      if (mounted) setState(() { error = Repo.err(e); busy = false; });
     }
   }
 

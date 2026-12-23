@@ -30,6 +30,7 @@ import 'mascot.dart';
 import '../i18n.dart';
 import 'product_detail.dart' show ProductDetailScreen;
 import 'pro_upgrade_card.dart';
+import 'order_timer.dart';
 import 'home_marquee.dart' show SellerKind;
 
 int _jsonListCount(String value) { try { final x = jsonDecode(value.isEmpty ? '[]' : value); return x is List ? x.length : 0; } catch (_) { return 0; } }
@@ -679,6 +680,7 @@ class _OrdersState extends State<OrdersScreen> with WidgetsBindingObserver {
     return Padding(
       padding: const EdgeInsets.only(top: 4),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        OrderTimer(o),
         Text(late ? 'Délai dépassé depuis le ${dmHm(d)}' : 'Livraison ou retrait prévu avant le ${dmHm(d)}', style: TextStyle(color: late ? C.terracotta : C.muted, fontWeight: late ? FontWeight.w800 : FontWeight.w600, fontSize: 13)),
         if (late)
           Align(
@@ -1761,7 +1763,7 @@ class _ShopPanelState extends State<ShopPanel> {
                       },
                     ),
                     title: Text('${(o['order_items'] as List).map((i) => '${i['qty']}× ${i['name']}${i['variant_label'] == null ? '' : ' (${i['variant_label']})'}').join(', ')}${sellerDue(o)}'),
-                    subtitle: Text('${o['delivery_speed'] == 'immediate' ? '⚡ IMMÉDIATE (~${o['promised_minutes'] ?? 45} min) · ' : (o['promised_minutes'] != null ? 'Standard (prép. ~${_fmtMinutes(o['promised_minutes'] as num)}) · ' : '')}${o['delivery_mode'] == 'pickup' ? 'Retrait · ' : 'Livraison · '}${statusFr(o['status'] as String)} · net vendeur ${money(o['seller_net_minor'] as num, o['currency'] as String)} (commission ${money(o['commission_minor'] as num, o['currency'] as String)})'),
+                    subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('${o['delivery_speed'] == 'immediate' ? '⚡ IMMÉDIATE (~${o['promised_minutes'] ?? 45} min) · ' : (o['promised_minutes'] != null ? 'Standard (prép. ~${_fmtMinutes(o['promised_minutes'] as num)}) · ' : '')}${o['delivery_mode'] == 'pickup' ? 'Retrait · ' : 'Livraison · '}${statusFr(o['status'] as String)} · net vendeur ${money(o['seller_net_minor'] as num, o['currency'] as String)} (commission ${money(o['commission_minor'] as num, o['currency'] as String)})'), OrderTimer(o)]),
                   ),
               ]);
             },
