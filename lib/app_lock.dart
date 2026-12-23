@@ -8,6 +8,7 @@ import 'package:local_auth/local_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'data/repo.dart';
 import 'theme.dart';
+import 'ui/notif_router.dart' show appNavKey;
 import 'ui/widgets.dart' show toast;
 
 /// Verrouillage facultatif de l'application : code PIN (4 à 6 chiffres) OU schéma, + biométrie (empreinte / visage).
@@ -196,8 +197,10 @@ class _LockScreenState extends State<LockScreen> {
   }
 
   Future<void> forgot() async {
+    final navCtx = appNavKey.currentState?.overlay?.context ?? appNavKey.currentContext;
+    if (navCtx == null) return;
     final ok = await showDialog<bool>(
-      context: context,
+      context: navCtx,
       builder: (d) => AlertDialog(
         title: const Text('Code oublié ?'),
         content: const Text('Vous allez être déconnecté et le verrouillage sera désactivé. Reconnectez-vous ensuite avec votre e-mail et votre mot de passe.'),
