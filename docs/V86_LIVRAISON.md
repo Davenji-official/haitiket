@@ -39,3 +39,10 @@
 - Verrouillage de l'application : code PIN (4-6 chiffres) ou schéma + biométrie (Android), depuis Profil > « Sécurité ». Nouveaux paquets : `crypto`, `local_auth` ; le workflow patche MainActivity (FlutterFragmentActivity) et la permission USE_BIOMETRIC.
 - Network : un livreur approuvé voit directement ses missions + la gestion de ses moyens de transport.
 - Profil : libellé « Téléphone d'appel (peut être différent de WhatsApp) » ; les contacts de livraison proposent déjà « Appeler » (téléphone) et « WhatsApp » séparément.
+
+## V92
+- Exécuter `supabase/migrations/0085_v91_conversion_min_kyc_admin_edit_ambiance.sql` (après 0084).
+- Conversion : minimum = équivalent de 1 USD (USD : 1 USD ; HTG : montant qui donne au moins 1 USD au taux actuel).
+- Dossier complet (admin) : modifier le profil, modifier les informations du dossier KYC, remplacer ou ajouter une pièce (appareil photo, galerie ou fichier), y compris pour les dossiers déjà soumis ; chaque action exige un motif et est journalisée.
+- Ambiances : Admin > « Ambiances & animations ». 22 thèmes (Indépendance, drapeau, Thanksgiving, Noël, Halloween, nouvel an, réveillon, fêtes des pères / mères / agriculture / travail, Saint-Valentin, petites amies, copains, sida, Black Friday, événement spécial, mauvais temps, cyclone, catastrophe, deuil, personnalisé). Particules animées, bandeau avec code promo, animal qui traverse l'écran, thèmes sobres en gris, programmation début/fin, aperçu en direct, musique (liste de liens MP3, lecture lancée par le visiteur).
+- Nouveau paquet : `audioplayers` (musique). En cas de problème de build : supprimer `audioplayers` de pubspec.yaml et le bloc `_MusicButton` de lib/ambiance.dart.
