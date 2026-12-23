@@ -491,6 +491,14 @@ class Repo {
   static Future<Map<String, dynamic>> payBazarPass() async =>
       Map<String, dynamic>.from(await _c.rpc('pay_bazar_pass_from_wallet') as Map);
 
+  static Future<Map<String, dynamic>> orderCodeState(String orderId) async {
+    try {
+      return Map<String, dynamic>.from(await _c.rpc('order_code_state_v90', params: {'p_order': orderId}) as Map);
+    } catch (_) {
+      return {'pickup_used': false, 'delivery_used': false};
+    }
+  }
+
   static Future<Map<String, dynamic>> p2pFeeInfo() async {
     try {
       return Map<String, dynamic>.from(await _c.rpc('p2p_fee_info') as Map);
