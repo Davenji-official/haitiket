@@ -46,3 +46,10 @@
 - Dossier complet (admin) : modifier le profil, modifier les informations du dossier KYC, remplacer ou ajouter une pièce (appareil photo, galerie ou fichier), y compris pour les dossiers déjà soumis ; chaque action exige un motif et est journalisée.
 - Ambiances : Admin > « Ambiances & animations ». 22 thèmes (Indépendance, drapeau, Thanksgiving, Noël, Halloween, nouvel an, réveillon, fêtes des pères / mères / agriculture / travail, Saint-Valentin, petites amies, copains, sida, Black Friday, événement spécial, mauvais temps, cyclone, catastrophe, deuil, personnalisé). Particules animées, bandeau avec code promo, animal qui traverse l'écran, thèmes sobres en gris, programmation début/fin, aperçu en direct, musique (liste de liens MP3, lecture lancée par le visiteur).
 - Nouveau paquet : `audioplayers` (musique). En cas de problème de build : supprimer `audioplayers` de pubspec.yaml et le bloc `_MusicButton` de lib/ambiance.dart.
+
+## V93 (migration 0086)
+- Messagerie : UNE bulle par paire d'utilisateurs (les nouveaux produits évoqués s'ajoutent comme cartes dans la même bulle) ; répondre à un message (appui long) ; stickers/émojis ; liens cliquables. Les anciennes conversations en double restent telles quelles.
+- Diffusion : début/fin programmables, suppression d'un envoi (avec ou sans retrait des notifications), nettoyage d'anciens historiques. Nécessite pg_cron pour les envois programmés.
+- Livreur : interrupteurs « appel direct » et « WhatsApp » (Network).
+- Bazar : la photo de profil du particulier devient le logo de son Bazar.
+- NON fait : statuts de boutique (type WhatsApp) ; chiffrement de bout en bout.
