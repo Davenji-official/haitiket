@@ -26,6 +26,17 @@ class _CourierTransportsCardState extends State<CourierTransportsCard> {
     if (((widget.application['transports'] as List?) ?? const []).isEmpty && widget.application['transport'] != null) '${widget.application['transport']}',
   }..removeWhere((e) => !_transportLabels.containsKey(e));
   bool busy = false;
+  late bool shareCall = widget.application['share_call'] != false;
+  late bool shareWa = widget.application['share_whatsapp'] != false;
+
+  Future<void> saveContact() async {
+    try {
+      await Repo.updateMyCourierContact(shareCall, shareWa);
+      if (mounted) toast(context, 'Contacts enregistrés.');
+    } catch (e) {
+      if (mounted) toast(context, Repo.err(e));
+    }
+  }
 
   Future<void> save() async {
     if (selected.isEmpty) return toast(context, 'Choisissez au moins un moyen de transport.');
@@ -64,6 +75,10 @@ class _CourierTransportsCardState extends State<CourierTransportsCard> {
                 onSelected: (v) => setState(() => v ? selected.add(e.key) : selected.remove(e.key)),
               ),
           ]),
+          const Divider(height: 24),
+          Text('Contacts visibles par le client et le vendeur', style: TextStyle(fontWeight: FontWeight.w800, color: C.ink)),
+          SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Autoriser l’appel direct'), subtitle: const Text('Affiche votre numéro d’appel'), value: shareCall, onChanged: (v) { setState(() => shareCall = v); saveContact(); }),
+          SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Autoriser WhatsApp'), subtitle: const Text('Affiche votre numéro WhatsApp'), value: shareWa, onChanged: (v) { setState(() => shareWa = v); saveContact(); }),
           const SizedBox(height: 10),
           SizedBox(width: double.infinity, child: FilledButton(onPressed: busy ? null : save, child: Text(busy ? 'Enregistrement…' : 'Enregistrer mes moyens de transport'))),
         ]),

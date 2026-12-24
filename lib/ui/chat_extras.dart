@@ -294,7 +294,10 @@ class ChatMessageBody extends StatelessWidget {
         if (id == null) return Text(body, style: style);
         return SizedBox(width: 270, child: ChatProductCard(productId: '$id', onDark: mine));
       default:
-        return Text(isLabel ? body : body, style: style);
+        if (!isLabel && RegExp(r'^(?:\p{Extended_Pictographic}|\u200d|\ufe0f|\s){1,10}$', unicode: true).hasMatch(body.trim()) && body.trim().isNotEmpty) {
+          return Text(body.trim(), style: const TextStyle(fontSize: 46));
+        }
+        return _Linkified(body: body, style: style, mine: mine);
     }
   }
 }
@@ -354,5 +357,56 @@ class _ChatFile extends StatelessWidget {
         ),
       ]),
     );
+  }
+}
+
+
+/// Texte avec liens cliquables (https://…, www.…).
+class _Linkified extends StatefulWidget {
+  final String body;
+  final TextStyle style;
+  final bool mine;
+  const _Linkified({required this.body, required this.style, required this.mine});
+  @override
+  State<_Linkified> createState() => _LinkifiedState();
+}
+
+class _LinkifiedState extends State<_Linkified> {
+  final List<TapGestureRecognizer> recs = [];
+
+  @override
+  void dispose() {
+    for (final r in recs) {
+      r.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    for (final r in recs) {
+      r.dispose();
+    }
+    recs.clear();
+    final re = RegExp(r'((?:https?://|www\.)[^\s]+)', caseSensitive: false);
+    final spans = <InlineSpan>[];
+    var last = 0;
+    for (final m in re.allMatches(widget.body)) {
+      if (m.start > last) spans.add(TextSpan(text: widget.body.substring(last, m.start)));
+      var url = m.group(0)!;
+      var trail = '';
+      while (url.isNotEmpty && '.,;:!?)'.contains(url[url.length - 1])) {
+        trail = url[url.length - 1] + trail;
+        url = url.substring(0, url.length - 1);
+      }
+      final target = url.toLowerCase().startsWith('http') ? url : 'https://$url';
+      final rec = TapGestureRecognizer()..onTap = () => launchUrl(Uri.parse(target), mode: LaunchMode.externalApplication);
+      recs.add(rec);
+      spans.add(TextSpan(text: url, style: TextStyle(decoration: TextDecoration.underline, color: widget.mine ? const Color(0xFFBFE3FF) : const Color(0xFF1565C0), fontWeight: FontWeight.w700), recognizer: rec));
+      if (trail.isNotEmpty) spans.add(TextSpan(text: trail));
+      last = m.end;
+    }
+    if (last < widget.body.length) spans.add(TextSpan(text: widget.body.substring(last)));
+    return Text.rich(TextSpan(style: widget.style, children: spans));
   }
 }

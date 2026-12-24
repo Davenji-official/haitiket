@@ -152,6 +152,41 @@ class _ChatState extends State<ChatScreen> {
   Map<String, Map<String, dynamic>> people = {};
   Set<String> hidden = <String>{};
   String? ctxProduct;
+  Map<String, dynamic>? replyingTo;
+
+  static const _stickers = ['😀','😂','🥰','😍','😘','😎','🤝','👍','🙏','👏','🎉','❤️','🔥','😢','😡','🤔','🙌','💯','🛍️','📦','🚚','✅','💸','🐼'];
+
+  Future<void> stickers() async {
+    final pick = await showModalBottomSheet<String>(
+      context: context,
+      builder: (c) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Wrap(spacing: 10, runSpacing: 10, children: [
+            for (final e in _stickers) InkWell(onTap: () => Navigator.pop(c, e), child: Padding(padding: const EdgeInsets.all(6), child: Text(e, style: const TextStyle(fontSize: 38)))),
+          ]),
+        ),
+      ),
+    );
+    if (pick == null) return;
+    try {
+      await Repo.sendMessage(widget.cid, pick, replyTo: replyingTo?['id'] as String?);
+      if (mounted) setState(() => replyingTo = null);
+    } catch (e) {
+      if (mounted) toast(context, Repo.err(e));
+    }
+  }
+
+  String snippet(Map<String, dynamic>? m) {
+    if (m == null) return 'Message';
+    if (m['deleted_at'] != null) return 'Message supprimé';
+    final k = '${m['kind'] ?? 'text'}';
+    if (k == 'image') return '📷 Photo';
+    if (k == 'video') return '🎬 Vidéo';
+    if (k == 'file') return '📎 Fichier';
+    if (k == 'product') return '🛍 Produit';
+    return '${m['body']}';
+  }
 
   Map<String, dynamic>? get other {
     final me = currentUser()?.id;
@@ -184,7 +219,9 @@ class _ChatState extends State<ChatScreen> {
     if (t.isEmpty) return;
     input.clear();
     try {
-      await Repo.sendMessage(widget.cid, t);
+      final r = replyingTo?['id'] as String?;
+      setState(() => replyingTo = null);
+      await Repo.sendMessage(widget.cid, t, replyTo: r);
     } catch (e) {
       if (mounted) toast(context, Repo.err(e));
     }
@@ -197,12 +234,17 @@ class _ChatState extends State<ChatScreen> {
       context: context,
       builder: (c) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
+          if (!deleted) ListTile(leading: const Icon(Icons.reply), title: const Text('Répondre'), onTap: () => Navigator.pop(c, 'reply')),
           ListTile(leading: const Icon(Icons.visibility_off_outlined), title: const Text('Supprimer pour moi'), subtitle: const Text('Les autres personnes le voient toujours'), onTap: () => Navigator.pop(c, 'me')),
           if (mine && !deleted) ListTile(leading: const Icon(Icons.delete_outline, color: C.terracotta), title: const Text('Supprimer pour tous'), subtitle: const Text('Possible pendant 15 minutes après l\'envoi'), onTap: () => Navigator.pop(c, 'all')),
         ]),
       ),
     );
     if (choice == null) return;
+    if (choice == 'reply') {
+      setState(() => replyingTo = m);
+      return;
+    }
     try {
       if (choice == 'me') {
         await Repo.hideMessage(id);
@@ -246,6 +288,7 @@ class _ChatState extends State<ChatScreen> {
           child: StreamBuilder<List<Map<String, dynamic>>>(
             stream: stream,
             builder: (_, s) {
+              final byId = {for (final x in (s.data ?? [])) '${x['id']}': x};
               final msgs = (s.data ?? []).where((m) => !hidden.contains('${m['id']}')).toList().reversed.toList();
               if (msgs.isEmpty) return Center(child: Text('Écrivez le premier message.', style: TextStyle(color: C.muted)));
               return ListView.builder(
@@ -276,6 +319,16 @@ class _ChatState extends State<ChatScreen> {
                               decoration: BoxDecoration(color: mine ? C.deep : C.card, borderRadius: BorderRadius.circular(18), border: Border.all(color: C.line)),
                               child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
                                 if (!mine && senderName.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 2), child: Text(senderName, style: TextStyle(color: C.green, fontWeight: FontWeight.w800, fontSize: 12))),
+                                if (m['reply_to'] != null)
+                                  Container(
+                                    margin: const EdgeInsets.only(bottom: 6),
+                                    padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
+                                    decoration: BoxDecoration(color: (mine ? Colors.white : C.mint).withOpacity(mine ? 0.15 : 1), borderRadius: BorderRadius.circular(10), border: Border(left: BorderSide(color: mine ? Colors.white70 : C.green, width: 3))),
+                                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                      Text('${people[byId['${m['reply_to']}']?['sender_id']?.toString()]?['name'] ?? 'Message'}', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 11, color: mine ? Colors.white : C.green)),
+                                      Text(snippet(byId['${m['reply_to']}']), maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: mine ? Colors.white70 : C.muted)),
+                                    ]),
+                                  ),
                                 deleted ? Text('Message supprimé', style: TextStyle(color: mine ? Colors.white : C.ink, fontSize: 16, fontStyle: FontStyle.italic)) : ChatMessageBody(m: m, mine: mine),
                                 Padding(padding: const EdgeInsets.only(top: 3), child: Text(_chatWhen(m['created_at']), style: TextStyle(color: mine ? Colors.white60 : C.muted, fontSize: 10))),
                               ]),
@@ -291,10 +344,21 @@ class _ChatState extends State<ChatScreen> {
             },
           ),
         ),
+        if (replyingTo != null)
+          Container(
+            margin: const EdgeInsets.fromLTRB(12, 0, 12, 0),
+            padding: const EdgeInsets.fromLTRB(10, 6, 4, 6),
+            decoration: BoxDecoration(color: C.mint, borderRadius: BorderRadius.circular(12), border: Border(left: BorderSide(color: C.green, width: 3))),
+            child: Row(children: [
+              Expanded(child: Text('Réponse à : ${snippet(replyingTo)}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: C.ink, fontSize: 13))),
+              IconButton(visualDensity: VisualDensity.compact, onPressed: () => setState(() => replyingTo = null), icon: const Icon(Icons.close, size: 18)),
+            ]),
+          ),
         SafeArea(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
             child: Row(children: [
+              IconButton(tooltip: 'Stickers et émojis', onPressed: stickers, icon: Icon(Icons.emoji_emotions_outlined, color: C.green)),
               IconButton(tooltip: 'Joindre un fichier, une photo, une vidéo ou un produit', onPressed: () => chatAttach(context, widget.cid), icon: Icon(Icons.attach_file, color: C.green)),
               Expanded(child: TextField(controller: input, maxLength: 2000, buildCounter: (_, {required currentLength, required isFocused, maxLength}) => null, onSubmitted: (_) => send(), decoration: const InputDecoration(hintText: 'Votre message'))),
               const SizedBox(width: 8),

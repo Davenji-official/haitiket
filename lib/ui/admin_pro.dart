@@ -1055,7 +1055,8 @@ class _BroadcastPageState extends State<_BroadcastPage> {
   String audience = 'all';
   String? coupon;
   bool banner = false, busy = false;
-  late Future<List<Map<String, dynamic>>> history = _rows('admin_list_broadcasts');
+  DateTime? start, end;
+  late Future<List<Map<String, dynamic>>> history = _rows('admin_list_broadcasts_v92');
   late Future<List<Map<String, dynamic>>> coupons = Repo.adminCoupons();
 
   static const _audiences = <(String, String)>[
@@ -1078,15 +1079,89 @@ class _BroadcastPageState extends State<_BroadcastPage> {
     }
   }
 
+  static String _fmtDt(DateTime? d) => d == null ? 'Maintenant' : '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year} ${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+
+  Future<void> pickWhen(bool isStart) async {
+    final base = (isStart ? start : end) ?? DateTime.now().add(const Duration(hours: 1));
+    final d = await showDatePicker(context: context, initialDate: base, firstDate: DateTime.now().subtract(const Duration(days: 1)), lastDate: DateTime(2100));
+    if (d == null || !mounted) return;
+    final t = await showTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(base));
+    final dt = DateTime(d.year, d.month, d.day, t?.hour ?? 9, t?.minute ?? 0);
+    setState(() => isStart ? start = dt : end = dt);
+  }
+
+  Future<void> deleteBroadcast(Map<String, dynamic> b) async {
+    final choice = await showDialog<int>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: const Text('Supprimer cet envoi ?'),
+        content: const Text('Vous pouvez retirer seulement la ligne de l’historique, ou aussi les notifications déjà reçues par les utilisateurs (et le bandeau).'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d), child: const Text('Annuler')),
+          TextButton(onPressed: () => Navigator.pop(d, 1), child: const Text('Historique seulement')),
+          FilledButton(onPressed: () => Navigator.pop(d, 2), child: const Text('Tout retirer')),
+        ],
+      ),
+    );
+    if (choice == null) return;
+    try {
+      await _db.rpc('admin_delete_broadcast_v92', params: {'p_id': b['id'], 'p_with_notifications': choice == 2});
+      if (mounted) setState(() => history = _rows('admin_list_broadcasts_v92'));
+    } catch (e) {
+      if (mounted) toast(context, Repo.err(e));
+    }
+  }
+
+  Future<void> purge() async {
+    String kind = 'broadcasts';
+    int days = 90;
+    final reason = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => StatefulBuilder(
+        builder: (d, setD) => AlertDialog(
+          title: const Text('Effacer un ancien historique'),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            DropdownButtonFormField<String>(value: kind, decoration: const InputDecoration(labelText: 'Quel historique ?'), items: const [
+              DropdownMenuItem(value: 'broadcasts', child: Text('Historique des diffusions')),
+              DropdownMenuItem(value: 'notifications', child: Text('Notifications des utilisateurs')),
+              DropdownMenuItem(value: 'search_log', child: Text('Recherches (suggestions)')),
+              DropdownMenuItem(value: 'tracking', child: Text('Statistiques de vues')),
+            ], onChanged: (v) => setD(() => kind = v ?? kind)),
+            DropdownButtonFormField<int>(value: days, decoration: const InputDecoration(labelText: 'Plus ancien que'), items: const [
+              DropdownMenuItem(value: 7, child: Text('7 jours')), DropdownMenuItem(value: 30, child: Text('30 jours')), DropdownMenuItem(value: 90, child: Text('90 jours')), DropdownMenuItem(value: 365, child: Text('1 an')),
+            ], onChanged: (v) => setD(() => days = v ?? days)),
+            TextField(controller: reason, decoration: const InputDecoration(labelText: 'Motif (obligatoire)')),
+            const SizedBox(height: 6),
+            const Text('Les journaux d’audit et les écritures financières ne sont jamais effacés.', style: TextStyle(fontSize: 12)),
+          ]),
+          actions: [TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Annuler')), FilledButton(style: FilledButton.styleFrom(backgroundColor: const Color(0xFFB3261E)), onPressed: () => Navigator.pop(d, true), child: const Text('Effacer'))],
+        ),
+      ),
+    );
+    if (ok != true) return;
+    try {
+      final n = await _db.rpc('admin_purge_history_v92', params: {'p_kind': kind, 'p_before': DateTime.now().subtract(Duration(days: days)).toUtc().toIso8601String(), 'p_reason': reason.text.trim()});
+      if (mounted) {
+        toast(context, '$n ligne(s) effacée(s).');
+        setState(() => history = _rows('admin_list_broadcasts_v92'));
+      }
+    } catch (e) {
+      if (mounted) toast(context, Repo.err(e));
+    }
+  }
+
   Future<void> send() async {
     final ok = await _confirm(context, 'Envoyer à « ${_audiences.firstWhere((a) => a.$1 == audience).$2} » ?', 'Une notification sera créée dans l’application de chaque destinataire. Cette action est définitive.');
     if (!ok) return;
     setState(() => busy = true);
     try {
-      final n = await _db.rpc('admin_send_broadcast', params: {'p_title': title.text, 'p_body': body.text, 'p_image': image.text, 'p_link': link.text, 'p_coupon': coupon, 'p_audience': audience, 'p_banner': banner});
-      if (mounted) toast(context, 'Message envoyé à $n destinataire(s).');
+      final r = await _db.rpc('admin_send_broadcast_v92', params: {'p_title': title.text, 'p_body': body.text, 'p_image': image.text, 'p_link': link.text, 'p_coupon': coupon, 'p_audience': audience, 'p_banner': banner, 'p_start': start?.toUtc().toIso8601String(), 'p_end': end?.toUtc().toIso8601String()});
+      final res = Map<String, dynamic>.from(r as Map);
+      final n = res['recipients'];
+      if (mounted) toast(context, res['status'] == 'scheduled' ? 'Diffusion programmée pour le ${_fmtDt(start)}.' : 'Message envoyé à $n destinataire(s).');
       title.clear(); body.clear(); image.clear(); link.clear();
-      setState(() { coupon = null; history = _rows('admin_list_broadcasts'); });
+      setState(() { coupon = null; start = null; end = null; history = _rows('admin_list_broadcasts_v92'); });
     } catch (e) {
       if (mounted) toast(context, Repo.err(e));
     }
@@ -1118,18 +1193,30 @@ class _BroadcastPageState extends State<_BroadcastPage> {
             );
           },
         ),
+        ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.play_circle_outline), title: const Text('Début de la diffusion'), subtitle: Text(start == null ? 'Immédiat' : _fmtDt(start)), trailing: Wrap(children: [if (start != null) IconButton(onPressed: () => setState(() => start = null), icon: const Icon(Icons.clear)), IconButton(onPressed: () => pickWhen(true), icon: const Icon(Icons.event))])),
+        ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.stop_circle_outlined), title: const Text('Fin (retire la notification et le bandeau)'), subtitle: Text(end == null ? 'Jamais (reste jusqu’à suppression)' : _fmtDt(end)), trailing: Wrap(children: [if (end != null) IconButton(onPressed: () => setState(() => end = null), icon: const Icon(Icons.clear)), IconButton(onPressed: () => pickWhen(false), icon: const Icon(Icons.event))])),
         SwitchListTile(contentPadding: EdgeInsets.zero, value: banner, onChanged: (v) => setState(() => banner = v), title: const Text('Afficher aussi en bandeau global dans l’application')),
         const SizedBox(height: 6),
         PrimaryButton(label: busy ? 'Envoi…' : 'Envoyer le message', icon: Icons.send, onPressed: busy ? null : send),
         const Divider(height: 32),
-        const Text('Historique des envois', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+        Row(children: [const Expanded(child: Text('Historique des envois', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16))), TextButton.icon(onPressed: purge, icon: const Icon(Icons.cleaning_services_outlined, size: 18), label: const Text('Nettoyer'))]),
         FutureBuilder<List<Map<String, dynamic>>>(
           future: history,
           builder: (_, s) {
             final l = s.data ?? [];
             if (s.connectionState != ConnectionState.done) return const LinearProgressIndicator();
             if (l.isEmpty) return Text('Aucun envoi.', style: TextStyle(color: C.muted));
-            return Column(children: [for (final b in l) Card(color: C.card, child: ListTile(title: Text('${b['title']}', style: const TextStyle(fontWeight: FontWeight.w800)), subtitle: Text('${b['recipients']} destinataires · ${b['audience']}${b['coupon_code'] != null ? ' · coupon ${b['coupon_code']}' : ''} · ${_date(b['created_at'])}')))]);
+            return Column(children: [
+              for (final b in l)
+                Card(
+                  color: C.card,
+                  child: ListTile(
+                    title: Text('${b['title']}', style: const TextStyle(fontWeight: FontWeight.w800)),
+                    subtitle: Text('${b['status'] == 'scheduled' ? '⏳ Programmé ${_fmtDt(DateTime.tryParse('${b['starts_at']}')?.toLocal())}' : '✓ Envoyé'} · ${b['audience']} · ${b['recipients']} destinataire(s)${b['expires_at'] != null ? ' · fin ${_fmtDt(DateTime.tryParse('${b['expires_at']}')?.toLocal())}' : ''}'),
+                    trailing: IconButton(tooltip: 'Supprimer', icon: const Icon(Icons.delete_outline, color: Colors.redAccent), onPressed: () => deleteBroadcast(b)),
+                  ),
+                ),
+            ]);
           },
         ),
       ]);
@@ -1153,7 +1240,16 @@ class _SettingsPageState extends State<_SettingsPage> {
     'reservation_minutes': 'Durée de réservation du stock avant paiement (minutes).',
     'delivery_flat_minor': 'Frais de livraison forfaitaires en centimes. 0 = le livreur fixe son prix (recommandé).',
     'delivery_offer_expiry_minutes': 'Durée de validité d’une offre de livreur (1 à 60 minutes).',
-    'usd_htg_rate': 'Taux USD → HTG.',
+    'usd_htg_rate': 'Taux USD → HTG (ancien réglage ; utilisez fx_usd_to_htg et fx_htg_to_usd).',
+    'fx_usd_to_htg': 'Conversion USD → HTG : gourdes reçues pour 1 USD (ex. 130).',
+    'fx_htg_to_usd': 'Conversion HTG → USD : gourdes à payer pour obtenir 1 USD (ex. 135).',
+    'p2p_fee_bps': 'Frais d’envoi d’argent entre utilisateurs en points de base (100 = 1 %). 0 = gratuit.',
+    'p2p_fee_min_htg_minor': 'Frais d’envoi minimum en HTG, en centimes (500 = 5,00 HTG).',
+    'p2p_fee_min_usd_minor': 'Frais d’envoi minimum en USD, en centimes (10 = 0,10 USD).',
+    'p2p_daily_limit_htg_minor': 'Plafond d’envoi par 24 h en HTG (centimes). 0 = illimité.',
+    'p2p_daily_limit_usd_minor': 'Plafond d’envoi par 24 h en USD (centimes). 0 = illimité.',
+    'bazar_max_listings': 'Nombre maximum d’annonces Bazar par personne.',
+    'ambiance_v91': 'NE PAS MODIFIER ICI. Utilisez l’onglet Modules > « Ambiances & animations ».',
     'usd_htg_topup_rate': 'Taux appliqué aux recharges USD.',
     'usd_htg_withdraw_rate': 'Taux appliqué aux retraits USD.',
     'bazar_fee_usd': 'Forfait Bazar par personne (USD, 14 jours, jusqu’à 10 annonces).',
