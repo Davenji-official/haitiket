@@ -1230,10 +1230,10 @@ class Repo {
   static Stream<List<Map<String, dynamic>>> messageStream(String cid) =>
       _c.from('messages').stream(primaryKey: ['id']).eq('conversation_id', cid).order('created_at', ascending: true);
 
-  static Future<void> sendMessage(String cid, String body) async {
+  static Future<void> sendMessage(String cid, String body, {String? replyTo}) async {
     final u = currentUser();
     if (u == null) throw 'Connexion requise';
-    await _c.from('messages').insert({'conversation_id': cid, 'sender_id': u.id, 'body': body});
+    await _c.from('messages').insert({'conversation_id': cid, 'sender_id': u.id, 'body': body, if (replyTo != null) 'reply_to': replyTo});
   }
 
   // ===== Messagerie V67 : interlocuteurs avec photo, suppression pour soi / pour tous =====
@@ -1317,7 +1317,7 @@ class Repo {
   static Future<Map<String, dynamic>?> myCourierApplication() async {
     final u = currentUser();
     if (u == null) return null;
-    final rows = await _c.from('courier_applications').select('status,transport,transports,zone,verified_at').eq('user_id', u.id).order('created_at', ascending: false).limit(1);
+    final rows = await _c.from('courier_applications').select('status,transport,transports,zone,verified_at,share_call,share_whatsapp').eq('user_id', u.id).order('created_at', ascending: false).limit(1);
     final l = List<Map<String, dynamic>>.from(rows);
     return l.isEmpty ? null : l.first;
   }
@@ -1656,6 +1656,10 @@ class Repo {
     await ensureShopNameFree(name);
     final r = await _c.rpc('ensure_personal_shop_v86', params: {'p_city': city, 'p_name': name});
     return r as String;
+  }
+
+  static Future<void> updateMyCourierContact(bool call, bool whatsapp) async {
+    await _c.rpc('update_my_courier_contact_v92', params: {'p_share_call': call, 'p_share_whatsapp': whatsapp});
   }
 
   static Future<void> updateMyCourierTransports(List<String> transports) async {
