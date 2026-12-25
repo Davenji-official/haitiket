@@ -59,3 +59,10 @@
 - Accueil : flux aléatoire à chaque ouverture (boutiques et Bazars différents, boutique officielle toujours présente), étagères « Les plus vendus » et par rayon ; bandeau défilant réécrit (animation, sans défilement programmé) ; le clavier se ferme au défilement.
 - Bazar : les cartes tiennent compte du forfait actif (« Publier (gratuit) ») ; maximum d'annonces affiché d'après le réglage bazar_max_listings ; suppression d'un produit rendue fiable.
 - Status de boutique : photo, texte/émojis, lien, produit, repartage ; 24 h ; réservé à la boutique officielle et aux boutiques pro au forfait payé. Vidéo : non incluse.
+
+## V95 (migration 0088)
+- Bazar : actions visibles sur chaque annonce (modifier, SUPPRIMER) — le menu à trois points était rogné par la largeur de la carte ; suppression aussi depuis la fenêtre d'appui sur la carte.
+- Status : tout vendeur actif (boutique officielle, pro, Bazar) peut publier photo / VIDÉO (30 s, 30 Mo) / texte / lien / produit ; visibles seulement par les abonnés de la boutique et son propriétaire (Marketplace en haut de page + page de la boutique) ; j'aime, réponse au vendeur (notification), repartage par tout abonné qui a une boutique ou un Bazar actif ; le propriétaire voit ses status, leurs likes et réponses depuis l'espace vendeur. Nouveau paquet : video_player.
+- Accueil : « Voir plus » sur chaque flux (7 / 30 / 90 jours).
+- Livraison Bazar : rappel au vendeur à la commande payée (la mission s'ouvre quand il marque « Prête »). Diagnostic : docs/DIAGNOSTIC_BAZAR_LIVRAISON.sql.
+- Réglages de livraison / préparation visibles aussi pour le Bazar.
