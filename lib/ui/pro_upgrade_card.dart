@@ -8,14 +8,25 @@ class ProUpgradeCard extends StatelessWidget {
 
   static const _rows = <List<String>>[
     ['Annonces / produits', '10 maximum', 'Illimités'],
-    ['Page boutique + logo, couleurs, slogan', '—', 'Oui'],
+    ['Page boutique publique', '—', 'Oui'],
+    ['Logo, bannière, couleurs, slogan', 'Photo de profil', 'Oui'],
     ['Badge Boutique pro / vérifiée', '—', 'Oui'],
-    ['Variantes (taille, couleur) et stock suivi', '—', 'Oui'],
+    ['Visibilité dans le Marketplace', '—', 'Oui'],
+    ['Mise en avant (accueil, plus vendus, rayons)', '—', 'Oui'],
+    ['Variantes (taille, couleur) + stock par variante', '—', 'Oui'],
+    ['Alertes de stock bas', '—', 'Oui'],
     ['Prix de gros et tarifs par quantité', '—', 'Oui'],
     ['Coupons et promotions', '—', 'Oui'],
-    ['Livreurs rattachés à votre boutique', '—', 'Oui'],
-    ['Visibilité dans le Marketplace', '—', 'Oui'],
+    ['Livreurs rattachés + mode de livraison', '—', 'Oui'],
+    ['Délais de préparation standard / immédiat', 'Oui', 'Oui, par produit aussi'],
+    ['Taux USD personnalisé', 'Oui', 'Oui'],
+    ['Status 24 h : photos, vidéos, textes, stickers', '—', 'Oui'],
+    ['Vues, réactions et réponses sur vos status', '—', 'Oui'],
+    ['Abonnés + notification des nouveautés', '—', 'Oui'],
+    ['Tableau de bord : ventes, commandes, stock', 'Simple', 'Complet'],
+    ['Messagerie avec cartes produit', 'Oui', 'Oui'],
   ];
+
 
   @override
   Widget build(BuildContext context) => Container(

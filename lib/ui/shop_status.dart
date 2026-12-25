@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import '../site.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -25,6 +27,64 @@ const _bgColors = <String, Color>{
 };
 
 Color _bg(String? hex) => _bgColors[hex] ?? const Color(0xFF0F3D2E);
+
+/// Calque déplaçable posé sur un status : texte ou sticker (position en fractions, taille pour un écran de 360 px).
+class _Ov {
+  String kind; // 'text' | 'sticker'
+  String v;
+  double x, y, s;
+  String c;
+  _Ov(this.kind, this.v, {this.x = 0.5, this.y = 0.5, this.s = 28, this.c = '#FFFFFF'});
+  Map<String, dynamic> toJson() => {'t': kind, 'v': v, 'x': double.parse(x.toStringAsFixed(4)), 'y': double.parse(y.toStringAsFixed(4)), 's': double.parse(s.toStringAsFixed(1)), 'c': c};
+  factory _Ov.fromJson(Map<String, dynamic> j) => _Ov('${j['t'] ?? 'text'}', '${j['v'] ?? ''}', x: (j['x'] as num?)?.toDouble() ?? 0.5, y: (j['y'] as num?)?.toDouble() ?? 0.5, s: (j['s'] as num?)?.toDouble() ?? 28, c: '${j['c'] ?? '#FFFFFF'}');
+}
+
+Color _hex(String h) {
+  final v = int.tryParse(h.replaceFirst('#', ''), radix: 16) ?? 0xFFFFFF;
+  return Color(0xFF000000 | v);
+}
+
+const _textColors = ['#FFFFFF', '#FFE082', '#FF8A80', '#80D8FF', '#B9F6CA', '#111827'];
+
+class _OverlayLayer extends StatelessWidget {
+  final List<_Ov> items;
+  final _Ov? selected;
+  final void Function(_Ov)? onTap;
+  final void Function()? onChanged;
+  const _OverlayLayer(this.items, {this.selected, this.onTap, this.onChanged});
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (_, box) {
+        final w = box.maxWidth, h = box.maxHeight;
+        return Stack(clipBehavior: Clip.none, children: [
+          for (final o in items)
+            Positioned(
+              left: o.x * w,
+              top: o.y * h,
+              child: FractionalTranslation(
+                translation: const Offset(-0.5, -0.5),
+                child: GestureDetector(
+                  onTap: onTap == null ? null : () => onTap!(o),
+                  onScaleStart: onChanged == null ? null : (_) => onTap?.call(o),
+                  onScaleUpdate: onChanged == null
+                      ? null
+                      : (d) {
+                          o.x = (o.x + d.focalPointDelta.dx / w).clamp(0.02, 0.98);
+                          o.y = (o.y + d.focalPointDelta.dy / h).clamp(0.02, 0.98);
+                          if (d.scale != 1.0) o.s = (o.s * (1 + (d.scale - 1) * 0.06)).clamp(12, 120);
+                          onChanged!();
+                        },
+                  child: Container(
+                    padding: const EdgeInsets.all(4),
+                    decoration: (selected == o) ? BoxDecoration(border: Border.all(color: Colors.white, width: 1.5), borderRadius: BorderRadius.circular(8)) : null,
+                    child: Text(o.v, textAlign: TextAlign.center, style: TextStyle(fontSize: o.s * (w / 360), fontWeight: FontWeight.w800, color: o.kind == 'sticker' ? Colors.white : _hex(o.c), shadows: const [Shadow(color: Colors.black54, blurRadius: 6)])),
+                  ),
+                ),
+              ),
+            ),
+        ]);
+      });
+}
 
 /// Téléverse une photo ou une vidéo de status dans le stockage public « shop-status » (dossier de l'utilisateur).
 Future<String> _uploadStatusMedia(Uint8List bytes, String ext, String mime) async {
@@ -195,6 +255,9 @@ class _StatusViewerState extends State<StatusViewer> {
     }
     if (!mounted) return;
     setState(() {});
+    try {
+      _db.rpc('view_status_v96', params: {'p_status': s['id']}).then((_) {}, onError: (_) {});
+    } catch (_) {}
     t = Timer.periodic(const Duration(milliseconds: 50), (_) {
       if (holding || !mounted) return;
       setState(() => progress += 50 / ms);
@@ -230,16 +293,59 @@ class _StatusViewerState extends State<StatusViewer> {
     holding = false;
   }
 
-  Future<void> like(Map<String, dynamic> s) async {
+  Future<void> react(Map<String, dynamic> s, String emoji) async {
     try {
-      final on = await _db.rpc('like_status_v95', params: {'p_status': s['id']}) as bool;
+      final r = await _db.rpc('react_status_v96', params: {'p_status': s['id'], 'p_emoji': emoji}) as String?;
+      final before = s['my_reaction'] as String?;
       setState(() {
-        s['liked'] = on;
-        s['likes'] = ((s['likes'] as num?)?.toInt() ?? 0) + (on ? 1 : -1);
+        s['my_reaction'] = r;
+        final n = (s['likes'] as num?)?.toInt() ?? 0;
+        s['likes'] = before == null && r != null ? n + 1 : (before != null && r == null ? n - 1 : n);
       });
     } catch (e) {
       if (mounted) toast(context, Repo.err(e));
     }
+  }
+
+  List<_Ov> ovsOf(Map<String, dynamic> s) => ((s['overlays'] as List?) ?? const []).map((e) => _Ov.fromJson(Map<String, dynamic>.from(e as Map))).toList();
+
+  Future<void> viewersSheet(Map<String, dynamic> s) async {
+    holding = true;
+    vc?.pause();
+    try {
+      final l = _maps(await _db.rpc('status_viewers_v96', params: {'p_status': s['id']}));
+      if (!mounted) return;
+      await showModalBottomSheet<void>(
+        context: context,
+        builder: (c) => SafeArea(
+          child: l.isEmpty
+              ? const Padding(padding: EdgeInsets.all(24), child: Text('Personne n’a encore vu ce status.'))
+              : ListView(shrinkWrap: true, padding: const EdgeInsets.all(14), children: [
+                  Text('${l.length} personne(s) ont vu ce status', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+                  for (final v in l) ListTile(dense: true, leading: const Icon(Icons.visibility_outlined), title: Text('${v['name']}', style: const TextStyle(fontWeight: FontWeight.w700)), subtitle: Text('${v['viewed_at']}'.substring(0, 16).replaceFirst('T', ' ')), trailing: Text(v['emoji'] == null ? '' : '${v['emoji']}', style: const TextStyle(fontSize: 22))),
+                ]),
+        ),
+      );
+    } catch (e) {
+      if (mounted) toast(context, Repo.err(e));
+    }
+    vc?.play();
+    holding = false;
+  }
+
+  Future<void> repliesSheet(Map<String, dynamic> s) async {
+    holding = true;
+    try {
+      final l = _maps(await _db.rpc('status_replies_v95', params: {'p_status': s['id']}));
+      if (!mounted) return;
+      await showModalBottomSheet<void>(
+        context: context,
+        builder: (c) => SafeArea(child: l.isEmpty ? const Padding(padding: EdgeInsets.all(24), child: Text('Aucune réponse pour le moment.')) : ListView(shrinkWrap: true, padding: const EdgeInsets.all(14), children: [for (final r in l) ListTile(dense: true, leading: const Icon(Icons.chat_bubble_outline), title: Text('${r['name']}', style: const TextStyle(fontWeight: FontWeight.w800)), subtitle: Text('${r['body']}'))])),
+      );
+    } catch (e) {
+      if (mounted) toast(context, Repo.err(e));
+    }
+    holding = false;
   }
 
   Future<void> sendReply(Map<String, dynamic> s) async {
@@ -259,9 +365,11 @@ class _StatusViewerState extends State<StatusViewer> {
   Future<void> reshare(Map<String, dynamic> s) async {
     holding = true;
     try {
-      final shops = (await Repo.myShops()).where((x) => x['status'] == 'active').toList();
+      final shops = (await Repo.myShops()).where((x) => x['status'] == 'active' && x['kind'] != 'personal').toList();
       if (shops.isEmpty) {
-        if (mounted) toast(context, 'Pour repartager, ouvrez d’abord une boutique ou un Bazar.');
+        // Utilisateur sans boutique professionnelle : il ne peut pas publier de status, mais il peut partager celui-ci.
+        await Clipboard.setData(ClipboardData(text: 'Découvrez le status de ${widget.shopName} sur HAITIKET : ${siteBase()}'));
+        if (mounted) toast(context, 'Texte copié : collez-le dans une conversation ou un réseau social.');
       } else {
         String? target = shops.length == 1 ? '${shops.first['id']}' : null;
         if (target == null && mounted) {
@@ -310,7 +418,8 @@ class _StatusViewerState extends State<StatusViewer> {
           if (kind == 'photo') Image.network('${s['media_url']}', fit: BoxFit.contain, errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.broken_image, color: Colors.white54, size: 60)))
           else if (kind == 'video') (vc != null && vc!.value.isInitialized ? Center(child: AspectRatio(aspectRatio: vc!.value.aspectRatio, child: VideoPlayer(vc!))) : const Center(child: CircularProgressIndicator()))
           else Container(color: _bg(s['bg_color'] as String?)),
-          if (kind == 'text' || (s['body'] ?? '').toString().isNotEmpty)
+          if (ovsOf(s).isNotEmpty) Positioned.fill(child: IgnorePointer(child: _OverlayLayer(ovsOf(s)))),
+          if (ovsOf(s).isEmpty && (kind == 'text' || (s['body'] ?? '').toString().isNotEmpty))
             Align(
               alignment: kind == 'text' ? Alignment.center : Alignment.bottomCenter,
               child: Container(
@@ -349,6 +458,26 @@ class _StatusViewerState extends State<StatusViewer> {
                     if (s['allow_reshare'] == true && !mine) OutlinedButton.icon(style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: Colors.white54)), onPressed: () => reshare(s), icon: const Icon(Icons.repeat), label: const Text('Repartager')),
                   ]),
                   const SizedBox(height: 8),
+                  if (mine)
+                    Wrap(spacing: 6, children: [
+                      TextButton.icon(onPressed: () => viewersSheet(s), icon: const Icon(Icons.visibility, color: Colors.white), label: Text('${s['views'] ?? 0} vues', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800))),
+                      TextButton.icon(onPressed: () => viewersSheet(s), icon: const Icon(Icons.favorite, color: Colors.redAccent), label: Text('${s['likes'] ?? 0}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800))),
+                      TextButton.icon(onPressed: () => repliesSheet(s), icon: const Icon(Icons.chat_bubble, color: Colors.white), label: Text('${s['replies'] ?? 0}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800))),
+                    ])
+                  else
+                    Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                      for (final e in const ['❤️', '😂', '😮', '😢', '🙏', '🔥'])
+                        GestureDetector(
+                          onTap: () => react(s, e),
+                          child: Container(
+                            margin: const EdgeInsets.symmetric(horizontal: 4),
+                            padding: const EdgeInsets.all(5),
+                            decoration: BoxDecoration(shape: BoxShape.circle, color: s['my_reaction'] == e ? Colors.white24 : Colors.transparent),
+                            child: Text(e, style: const TextStyle(fontSize: 26)),
+                          ),
+                        ),
+                    ]),
+                  const SizedBox(height: 6),
                   Row(children: [
                     Expanded(
                       child: TextField(
@@ -360,11 +489,6 @@ class _StatusViewerState extends State<StatusViewer> {
                       ),
                     ),
                     IconButton(onPressed: mine ? null : () => sendReply(s), icon: const Icon(Icons.send, color: Colors.white)),
-                    IconButton(
-                      onPressed: mine ? null : () => like(s),
-                      icon: Icon(s['liked'] == true ? Icons.favorite : Icons.favorite_border, color: s['liked'] == true ? Colors.redAccent : Colors.white),
-                    ),
-                    Text('${s['likes'] ?? 0}', style: const TextStyle(color: Colors.white)),
                   ]),
                 ]),
               ),
@@ -376,7 +500,18 @@ class _StatusViewerState extends State<StatusViewer> {
   }
 }
 
-/// Espace vendeur : publier et gérer les status (photo, vidéo, texte), voir les likes et les réponses.
+class _Draft {
+  Uint8List? bytes;
+  String ext;
+  bool video;
+  String bg;
+  String caption = '';
+  final List<_Ov> ovs = [];
+  _Draft({this.bytes, this.ext = 'jpg', this.video = false, this.bg = '#0F3D2E'});
+}
+
+/// Espace vendeur (boutiques professionnelles) : plusieurs photos / vidéos à la fois, texte et stickers déplaçables,
+/// légende, lien, produit, repartage autorisé ; liste des status actifs avec vues, réactions et réponses.
 class StatusComposerScreen extends StatefulWidget {
   final Map<String, dynamic> shop;
   const StatusComposerScreen({super.key, required this.shop});
@@ -385,100 +520,182 @@ class StatusComposerScreen extends StatefulWidget {
 }
 
 class _StatusComposerState extends State<StatusComposerScreen> {
-  final text = TextEditingController(), link = TextEditingController();
-  Uint8List? media;
-  String? mediaExt;
-  bool isVideo = false;
-  String bg = '#0F3D2E';
+  final drafts = <_Draft>[];
+  int cur = 0;
+  _Ov? selected;
+  final link = TextEditingController(), caption = TextEditingController();
   String? productId;
   bool reshare = false, busy = false;
   late Future<List<Map<String, dynamic>>> mine = _loadMine();
   late Future<List<Map<String, dynamic>>> products = Repo.shopProducts('${widget.shop['id']}');
 
+  static const _stickers = ['🔥', '❤️', '😍', '🎉', '✨', '🛍️', '💯', '🆕', '⭐', '🚚', '💸', '👍', '🙏', '😎', '🏷️', '📦', '🇭🇹', '🐼'];
+
   Future<List<Map<String, dynamic>>> _loadMine() async => _maps(await _db.rpc('my_shop_statuses_v94', params: {'p_shop': widget.shop['id']}));
 
-  Future<void> pickPhoto(ImageSource src) async {
+  _Draft? get d => drafts.isEmpty ? null : drafts[cur.clamp(0, drafts.length - 1)];
+
+  Future<void> pickMany() async {
     try {
-      final x = await ImagePicker().pickImage(source: src, imageQuality: 85, maxWidth: 1600);
-      if (x == null) return;
-      final b = await x.readAsBytes();
-      setState(() {
-        media = b;
-        isVideo = false;
-        mediaExt = x.name.contains('.') ? x.name.split('.').last.toLowerCase() : 'jpg';
-      });
+      final xs = await ImagePicker().pickMultipleMedia(maxWidth: 1600, imageQuality: 85, limit: 10);
+      if (xs.isEmpty) return;
+      for (final x in xs) {
+        final name = x.name.toLowerCase();
+        final ext = name.contains('.') ? name.split('.').last : 'jpg';
+        final isVid = ['mp4', 'mov', 'webm', 'm4v', '3gp'].contains(ext) || (x.mimeType ?? '').startsWith('video');
+        final b = await x.readAsBytes();
+        if (isVid && b.length > 30 * 1024 * 1024) {
+          if (mounted) toast(context, 'Vidéo ignorée : 30 Mo maximum (${x.name}).');
+          continue;
+        }
+        drafts.add(_Draft(bytes: b, ext: ext, video: isVid));
+      }
+      setState(() => cur = drafts.length - 1);
     } catch (e) {
       if (mounted) toast(context, Repo.err(e));
     }
   }
 
-  Future<void> pickVideo(ImageSource src) async {
+  Future<void> shoot(bool video) async {
     try {
-      final x = await ImagePicker().pickVideo(source: src, maxDuration: const Duration(seconds: 30));
+      final x = video ? await ImagePicker().pickVideo(source: ImageSource.camera, maxDuration: const Duration(seconds: 30)) : await ImagePicker().pickImage(source: ImageSource.camera, imageQuality: 85, maxWidth: 1600);
       if (x == null) return;
       final b = await x.readAsBytes();
-      if (b.length > 30 * 1024 * 1024) {
-        if (mounted) toast(context, 'Vidéo trop lourde (30 Mo maximum, 30 secondes).');
-        return;
-      }
-      setState(() {
-        media = b;
-        isVideo = true;
-        mediaExt = x.name.contains('.') ? x.name.split('.').last.toLowerCase() : 'mp4';
-      });
+      final name = x.name.toLowerCase();
+      drafts.add(_Draft(bytes: b, ext: name.contains('.') ? name.split('.').last : (video ? 'mp4' : 'jpg'), video: video));
+      setState(() => cur = drafts.length - 1);
     } catch (e) {
       if (mounted) toast(context, Repo.err(e));
     }
+  }
+
+  void addTextDraft() {
+    final nd = _Draft(bg: _bgColors.keys.elementAt(drafts.length % _bgColors.length));
+    nd.ovs.add(_Ov('text', 'Votre texte ✨', s: 32));
+    setState(() {
+      drafts.add(nd);
+      cur = drafts.length - 1;
+      selected = nd.ovs.first;
+    });
+  }
+
+  Future<void> addText() async {
+    if (d == null) return;
+    final c = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (x) => AlertDialog(
+        title: const Text('Ajouter un texte'),
+        content: TextField(controller: c, autofocus: true, maxLength: 120, minLines: 1, maxLines: 4, decoration: const InputDecoration(hintText: 'Votre texte (émojis acceptés)')),
+        actions: [TextButton(onPressed: () => Navigator.pop(x, false), child: const Text('Annuler')), FilledButton(onPressed: () => Navigator.pop(x, true), child: const Text('Ajouter'))],
+      ),
+    );
+    if (ok != true || c.text.trim().isEmpty) return;
+    final o = _Ov('text', c.text.trim(), s: 30);
+    setState(() {
+      d!.ovs.add(o);
+      selected = o;
+    });
+  }
+
+  Future<void> addSticker() async {
+    if (d == null) return;
+    final e = await showModalBottomSheet<String>(context: context, builder: (c) => SafeArea(child: Padding(padding: const EdgeInsets.all(14), child: Wrap(spacing: 10, runSpacing: 10, children: [for (final x in _stickers) InkWell(onTap: () => Navigator.pop(c, x), child: Padding(padding: const EdgeInsets.all(6), child: Text(x, style: const TextStyle(fontSize: 36))))]))));
+    if (e == null) return;
+    final o = _Ov('sticker', e, s: 56);
+    setState(() {
+      d!.ovs.add(o);
+      selected = o;
+    });
+  }
+
+  Future<void> editSelectedText() async {
+    final o = selected;
+    if (o == null || o.kind != 'text') return;
+    final c = TextEditingController(text: o.v);
+    final ok = await showDialog<bool>(context: context, builder: (x) => AlertDialog(title: const Text('Modifier le texte'), content: TextField(controller: c, autofocus: true, maxLength: 120, minLines: 1, maxLines: 4), actions: [TextButton(onPressed: () => Navigator.pop(x, false), child: const Text('Annuler')), FilledButton(onPressed: () => Navigator.pop(x, true), child: const Text('OK'))]));
+    if (ok == true && c.text.trim().isNotEmpty) setState(() => o.v = c.text.trim());
   }
 
   Future<void> publish() async {
-    if (media == null && text.text.trim().isEmpty) return toast(context, 'Ajoutez une photo, une vidéo ou un texte.');
+    if (drafts.isEmpty) return toast(context, 'Ajoutez au moins une photo, une vidéo ou un texte.');
     setState(() => busy = true);
+    var done = 0;
     try {
-      String? url;
-      if (media != null) {
-        var ext = (mediaExt ?? (isVideo ? 'mp4' : 'jpg')).toLowerCase();
-        if (isVideo && !['mp4', 'webm', 'mov'].contains(ext)) ext = 'mp4';
-        if (!isVideo && !['jpg', 'jpeg', 'png', 'webp'].contains(ext)) ext = 'jpg';
-        final mime = isVideo ? (ext == 'webm' ? 'video/webm' : (ext == 'mov' ? 'video/quicktime' : 'video/mp4')) : (ext == 'png' ? 'image/png' : (ext == 'webp' ? 'image/webp' : 'image/jpeg'));
-        url = await _uploadStatusMedia(media!, ext, mime);
+      for (final dr in drafts) {
+        String? url;
+        var kind = 'text';
+        if (dr.bytes != null) {
+          var ext = dr.ext.toLowerCase();
+          if (dr.video) {
+            if (!['mp4', 'webm', 'mov'].contains(ext)) ext = 'mp4';
+            url = await _uploadStatusMedia(dr.bytes!, ext, ext == 'webm' ? 'video/webm' : (ext == 'mov' ? 'video/quicktime' : 'video/mp4'));
+            kind = 'video';
+          } else {
+            if (!['jpg', 'jpeg', 'png', 'webp'].contains(ext)) ext = 'jpg';
+            url = await _uploadStatusMedia(dr.bytes!, ext, ext == 'png' ? 'image/png' : (ext == 'webp' ? 'image/webp' : 'image/jpeg'));
+            kind = 'photo';
+          }
+        }
+        final textOv = dr.ovs.where((o) => o.kind == 'text').map((o) => o.v).join(' · ');
+        final body = dr.caption.trim().isNotEmpty ? dr.caption.trim() : (kind == 'text' ? textOv : '');
+        await _db.rpc('post_shop_status_v96', params: {
+          'p_shop': widget.shop['id'],
+          'p_kind': kind,
+          'p_body': body,
+          'p_bg': dr.bg,
+          'p_media': url,
+          'p_link': link.text.trim().isEmpty ? null : link.text.trim(),
+          'p_product': productId,
+          'p_allow_reshare': reshare,
+          'p_overlays': dr.ovs.map((o) => o.toJson()).toList(),
+        });
+        done++;
       }
-      await _db.rpc('post_shop_status_v94', params: {
-        'p_shop': widget.shop['id'],
-        'p_kind': media != null ? (isVideo ? 'video' : 'photo') : 'text',
-        'p_body': text.text.trim(),
-        'p_bg': bg,
-        'p_media': url,
-        'p_link': link.text.trim().isEmpty ? null : link.text.trim(),
-        'p_product': productId,
-        'p_allow_reshare': reshare,
-      });
       if (mounted) {
-        toast(context, 'Status publié pour 24 heures (visible par vos abonnés).');
+        toast(context, '$done status publié(s) pour 24 heures (visibles par vos abonnés).');
         setState(() {
-          media = null;
-          text.clear();
+          drafts.clear();
+          cur = 0;
+          selected = null;
           link.clear();
           productId = null;
           mine = _loadMine();
         });
       }
     } catch (e) {
-      if (mounted) toast(context, Repo.err(e));
+      if (mounted) {
+        toast(context, '${done > 0 ? '$done publié(s), puis erreur : ' : ''}${Repo.err(e)}');
+        setState(() => mine = _loadMine());
+      }
     }
     if (mounted) setState(() => busy = false);
   }
 
-  Future<void> showReplies(Map<String, dynamic> x) async {
+  Future<void> details(Map<String, dynamic> x) async {
     try {
-      final l = _maps(await _db.rpc('status_replies_v95', params: {'p_status': x['id']}));
+      final views = _maps(await _db.rpc('status_viewers_v96', params: {'p_status': x['id']}));
+      final replies = _maps(await _db.rpc('status_replies_v95', params: {'p_status': x['id']}));
       if (!mounted) return;
       await showModalBottomSheet<void>(
         context: context,
-        builder: (c) => SafeArea(
-          child: l.isEmpty
-              ? const Padding(padding: EdgeInsets.all(24), child: Text('Aucune réponse pour le moment.'))
-              : ListView(shrinkWrap: true, padding: const EdgeInsets.all(14), children: [for (final r in l) ListTile(dense: true, leading: const Icon(Icons.chat_bubble_outline), title: Text('${r['name']}', style: const TextStyle(fontWeight: FontWeight.w800)), subtitle: Text('${r['body']}'))]),
+        isScrollControlled: true,
+        builder: (c) => DefaultTabController(
+          length: 2,
+          child: SafeArea(
+            child: SizedBox(
+              height: 420,
+              child: Column(children: [
+                TabBar(tabs: [Tab(text: '👁 Vues (${views.length})'), Tab(text: '💬 Réponses (${replies.length})')]),
+                Expanded(
+                  child: TabBarView(children: [
+                    views.isEmpty ? const Center(child: Text('Personne n’a encore vu ce status.')) : ListView(children: [for (final v in views) ListTile(dense: true, leading: const Icon(Icons.visibility_outlined), title: Text('${v['name']}', style: const TextStyle(fontWeight: FontWeight.w700)), subtitle: Text('${v['viewed_at']}'.substring(0, 16).replaceFirst('T', ' ')), trailing: Text(v['emoji'] == null ? '' : '${v['emoji']}', style: const TextStyle(fontSize: 22)))]),
+                    replies.isEmpty ? const Center(child: Text('Aucune réponse.')) : ListView(children: [for (final r in replies) ListTile(dense: true, leading: const Icon(Icons.chat_bubble_outline), title: Text('${r['name']}', style: const TextStyle(fontWeight: FontWeight.w800)), subtitle: Text('${r['body']}'))]),
+                  ]),
+                ),
+              ]),
+            ),
+          ),
         ),
       );
     } catch (e) {
@@ -486,85 +703,137 @@ class _StatusComposerState extends State<StatusComposerScreen> {
     }
   }
 
-  @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text('Mes status', style: TextStyle(fontWeight: FontWeight.w800, color: C.ink)), actions: [
-          IconButton(
-            tooltip: 'Voir mes status',
-            icon: const Icon(Icons.play_circle_outline),
-            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(fullscreenDialog: true, builder: (_) => StatusViewer(shopId: '${widget.shop['id']}', shopName: '${widget.shop['name']}', logo: widget.shop['logo_url'] as String?))),
+  Widget canvas(_Draft dr) => AspectRatio(
+        aspectRatio: 9 / 16,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(18),
+          child: Container(
+            decoration: BoxDecoration(color: _bg(dr.bg), image: (dr.bytes == null || dr.video) ? null : DecorationImage(image: MemoryImage(dr.bytes!), fit: BoxFit.cover)),
+            child: Stack(fit: StackFit.expand, children: [
+              if (dr.video) const Center(child: Column(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.videocam, color: Colors.white, size: 54), Text('Vidéo prête', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800))])),
+              _OverlayLayer(dr.ovs, selected: selected, onTap: (o) => setState(() => selected = o), onChanged: () => setState(() {})),
+            ]),
           ),
-        ]),
-        body: ListView(padding: const EdgeInsets.all(16), children: [
-          Text('Un status reste visible 24 heures, uniquement pour les personnes qui suivent votre boutique ou votre Bazar. Photo, vidéo (30 s), texte avec émojis, lien ou produit.', style: TextStyle(color: C.muted, fontSize: 12)),
-          const SizedBox(height: 10),
-          Container(
-            height: 200,
-            decoration: BoxDecoration(color: _bg(bg), borderRadius: BorderRadius.circular(18), image: (media == null || isVideo) ? null : DecorationImage(image: MemoryImage(media!), fit: BoxFit.cover)),
-            alignment: Alignment.center,
-            padding: const EdgeInsets.all(16),
-            child: isVideo && media != null
-                ? const Column(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(Icons.videocam, color: Colors.white, size: 54), Text('Vidéo prête', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800))])
-                : Text(text.text.isEmpty ? 'Votre texte ici ✨' : text.text, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
-          ),
-          const SizedBox(height: 8),
-          Wrap(spacing: 8, runSpacing: 6, children: [
-            OutlinedButton.icon(onPressed: () => pickPhoto(ImageSource.camera), icon: const Icon(Icons.photo_camera_outlined), label: const Text('Photo')),
-            OutlinedButton.icon(onPressed: () => pickPhoto(ImageSource.gallery), icon: const Icon(Icons.photo_library_outlined), label: const Text('Galerie')),
-            OutlinedButton.icon(onPressed: () => pickVideo(ImageSource.camera), icon: const Icon(Icons.videocam_outlined), label: const Text('Filmer')),
-            OutlinedButton.icon(onPressed: () => pickVideo(ImageSource.gallery), icon: const Icon(Icons.video_library_outlined), label: const Text('Vidéo')),
-            if (media != null) TextButton(onPressed: () => setState(() => media = null), child: const Text('Retirer le média')),
-          ]),
-          const SizedBox(height: 8),
-          Wrap(spacing: 8, children: [for (final e in _bgColors.entries) GestureDetector(onTap: () => setState(() => bg = e.key), child: Container(width: 34, height: 34, decoration: BoxDecoration(color: e.value, shape: BoxShape.circle, border: Border.all(color: bg == e.key ? Colors.white : Colors.transparent, width: 3), boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 3)])))]),
-          TextField(controller: text, maxLength: 300, minLines: 1, maxLines: 4, onChanged: (_) => setState(() {}), decoration: const InputDecoration(labelText: 'Texte (émojis acceptés)')),
-          TextField(controller: link, keyboardType: TextInputType.url, decoration: const InputDecoration(labelText: 'Lien (https://…) — facultatif')),
-          FutureBuilder<List<Map<String, dynamic>>>(
-            future: products,
-            builder: (_, s) {
-              final l = (s.data ?? []).where((p) => p['status'] == 'published').toList();
-              if (l.isEmpty) return const SizedBox.shrink();
-              return DropdownButtonFormField<String?>(
-                value: productId,
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Produit à mettre en avant (facultatif)'),
-                items: [const DropdownMenuItem<String?>(value: null, child: Text('Aucun')), for (final p in l) DropdownMenuItem<String?>(value: '${p['id']}', child: Text('${p['name']}', overflow: TextOverflow.ellipsis))],
-                onChanged: (v) => setState(() => productId = v),
-              );
-            },
-          ),
-          SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Autoriser le repartage'), subtitle: const Text('Vos abonnés qui ont une boutique ou un Bazar pourront republier ce status.'), value: reshare, onChanged: (v) => setState(() => reshare = v)),
-          SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: busy ? null : publish, icon: const Icon(Icons.send), label: Text(busy ? 'Publication…' : 'Publier le status'))),
-          const SizedBox(height: 20),
-          Text('Status actifs', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16, color: C.ink)),
-          FutureBuilder<List<Map<String, dynamic>>>(
-            future: mine,
-            builder: (_, s) {
-              final l = s.data ?? [];
-              if (l.isEmpty) return Padding(padding: const EdgeInsets.only(top: 8), child: Text('Aucun status actif.', style: TextStyle(color: C.muted)));
-              return Column(children: [
-                for (final x in l)
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: x['kind'] == 'photo' && x['media_url'] != null ? ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.network('${x['media_url']}', width: 48, height: 48, fit: BoxFit.cover)) : Icon(x['kind'] == 'video' ? Icons.videocam : Icons.text_fields),
-                    title: Text((x['body'] ?? (x['kind'] == 'video' ? 'Vidéo' : 'Photo')).toString(), maxLines: 1, overflow: TextOverflow.ellipsis),
-                    subtitle: Text('❤️ ${x['likes'] ?? 0} · 💬 ${x['replies'] ?? 0} · expire ${'${x['expires_at']}'.substring(11, 16)}${x['source_shop_name'] != null ? ' · repartagé' : ''}'),
-                    onTap: () => showReplies(x),
-                    trailing: IconButton(
-                      icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
-                      onPressed: () async {
-                        try {
-                          await _db.rpc('delete_shop_status_v94', params: {'p_id': x['id']});
-                          if (mounted) setState(() => mine = _loadMine());
-                        } catch (e) {
-                          if (mounted) toast(context, Repo.err(e));
-                        }
-                      },
-                    ),
-                  ),
-              ]);
-            },
-          ),
-        ]),
+        ),
       );
+
+  @override
+  Widget build(BuildContext context) {
+    final dr = d;
+    return Scaffold(
+      appBar: AppBar(title: Text('Mes status', style: TextStyle(fontWeight: FontWeight.w800, color: C.ink)), actions: [
+        IconButton(
+          tooltip: 'Voir mes status',
+          icon: const Icon(Icons.play_circle_outline),
+          onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(fullscreenDialog: true, builder: (_) => StatusViewer(shopId: '${widget.shop['id']}', shopName: '${widget.shop['name']}', logo: widget.shop['logo_url'] as String?))),
+        ),
+      ]),
+      body: ListView(padding: const EdgeInsets.all(16), children: [
+        Text('Réservé aux boutiques professionnelles. 24 heures, visible par vos abonnés. Sélectionnez plusieurs photos / vidéos à la fois, ajoutez des textes et des stickers, déplacez-les avec le doigt et agrandissez-les en pinçant.', style: TextStyle(color: C.muted, fontSize: 12)),
+        const SizedBox(height: 10),
+        Wrap(spacing: 8, runSpacing: 6, children: [
+          FilledButton.icon(onPressed: pickMany, icon: const Icon(Icons.perm_media_outlined), label: const Text('Photos / vidéos')),
+          OutlinedButton.icon(onPressed: () => shoot(false), icon: const Icon(Icons.photo_camera_outlined), label: const Text('Photo')),
+          OutlinedButton.icon(onPressed: () => shoot(true), icon: const Icon(Icons.videocam_outlined), label: const Text('Filmer')),
+          OutlinedButton.icon(onPressed: addTextDraft, icon: const Icon(Icons.text_fields), label: const Text('Texte')),
+        ]),
+        if (drafts.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          SizedBox(
+            height: 64,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: drafts.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 8),
+              itemBuilder: (_, i) => GestureDetector(
+                onTap: () => setState(() {
+                  cur = i;
+                  selected = null;
+                }),
+                child: Stack(children: [
+                  Container(
+                    width: 48,
+                    height: 64,
+                    decoration: BoxDecoration(color: _bg(drafts[i].bg), borderRadius: BorderRadius.circular(8), border: Border.all(color: i == cur ? C.green : Colors.transparent, width: 3), image: (drafts[i].bytes == null || drafts[i].video) ? null : DecorationImage(image: MemoryImage(drafts[i].bytes!), fit: BoxFit.cover)),
+                    child: drafts[i].video ? const Icon(Icons.videocam, color: Colors.white) : null,
+                  ),
+                  Positioned(right: -2, top: -2, child: InkWell(onTap: () => setState(() { drafts.removeAt(i); cur = 0; selected = null; }), child: const CircleAvatar(radius: 9, backgroundColor: Colors.black54, child: Icon(Icons.close, size: 12, color: Colors.white)))),
+                ]),
+              ),
+            ),
+          ),
+        ],
+        const SizedBox(height: 10),
+        if (dr == null)
+          Container(height: 120, alignment: Alignment.center, decoration: BoxDecoration(color: C.mint, borderRadius: BorderRadius.circular(16)), child: Text('Ajoutez des photos, des vidéos ou un texte pour commencer', style: TextStyle(color: C.muted)))
+        else ...[
+          Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 260), child: canvas(dr))),
+          const SizedBox(height: 8),
+          Wrap(spacing: 8, runSpacing: 6, alignment: WrapAlignment.center, children: [
+            OutlinedButton.icon(onPressed: addText, icon: const Icon(Icons.title), label: const Text('Aa Texte')),
+            OutlinedButton.icon(onPressed: addSticker, icon: const Icon(Icons.emoji_emotions_outlined), label: const Text('Sticker')),
+            if (selected != null && selected!.kind == 'text') OutlinedButton.icon(onPressed: editSelectedText, icon: const Icon(Icons.edit_outlined), label: const Text('Modifier')),
+            if (selected != null) OutlinedButton.icon(onPressed: () => setState(() { dr.ovs.remove(selected); selected = null; }), icon: const Icon(Icons.delete_outline, color: Colors.redAccent), label: const Text('Supprimer')),
+          ]),
+          if (selected != null && selected!.kind == 'text') ...[
+            const SizedBox(height: 6),
+            Wrap(spacing: 8, alignment: WrapAlignment.center, children: [for (final h in _textColors) GestureDetector(onTap: () => setState(() => selected!.c = h), child: Container(width: 30, height: 30, decoration: BoxDecoration(color: _hex(h), shape: BoxShape.circle, border: Border.all(color: selected!.c == h ? C.green : Colors.black26, width: selected!.c == h ? 3 : 1))))]),
+            Slider(value: selected!.s.clamp(12, 120).toDouble(), min: 12, max: 120, onChanged: (v) => setState(() => selected!.s = v)),
+          ],
+          if (dr.bytes == null) ...[
+            const SizedBox(height: 6),
+            Wrap(spacing: 8, alignment: WrapAlignment.center, children: [for (final e in _bgColors.entries) GestureDetector(onTap: () => setState(() => dr.bg = e.key), child: Container(width: 30, height: 30, decoration: BoxDecoration(color: e.value, shape: BoxShape.circle, border: Border.all(color: dr.bg == e.key ? Colors.white : Colors.transparent, width: 3), boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 3)])))]),
+          ],
+          TextFormField(key: ValueKey('cap$cur'), initialValue: dr.caption, maxLength: 200, onChanged: (v) => dr.caption = v, decoration: const InputDecoration(labelText: 'Légende de ce status (facultatif)')),
+        ],
+        TextField(controller: link, keyboardType: TextInputType.url, decoration: const InputDecoration(labelText: 'Lien (https://…) — facultatif, pour tous les status')),
+        FutureBuilder<List<Map<String, dynamic>>>(
+          future: products,
+          builder: (_, s) {
+            final l = (s.data ?? []).where((p) => p['status'] == 'published').toList();
+            if (l.isEmpty) return const SizedBox.shrink();
+            return DropdownButtonFormField<String?>(
+              value: productId,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Produit à mettre en avant (facultatif)'),
+              items: [const DropdownMenuItem<String?>(value: null, child: Text('Aucun')), for (final p in l) DropdownMenuItem<String?>(value: '${p['id']}', child: Text('${p['name']}', overflow: TextOverflow.ellipsis))],
+              onChanged: (v) => setState(() => productId = v),
+            );
+          },
+        ),
+        SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Autoriser le repartage'), subtitle: const Text('Vos abonnés pourront partager ce status ; les autres boutiques pro abonnées pourront le republier.'), value: reshare, onChanged: (v) => setState(() => reshare = v)),
+        SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: busy ? null : publish, icon: const Icon(Icons.send), label: Text(busy ? 'Publication…' : 'Publier ${drafts.length > 1 ? '${drafts.length} status' : 'le status'}'))),
+        const SizedBox(height: 20),
+        Text('Status actifs', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16, color: C.ink)),
+        FutureBuilder<List<Map<String, dynamic>>>(
+          future: mine,
+          builder: (_, s) {
+            final l = s.data ?? [];
+            if (l.isEmpty) return Padding(padding: const EdgeInsets.only(top: 8), child: Text('Aucun status actif.', style: TextStyle(color: C.muted)));
+            return Column(children: [
+              for (final x in l)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: x['kind'] == 'photo' && x['media_url'] != null ? ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.network('${x['media_url']}', width: 48, height: 48, fit: BoxFit.cover)) : Icon(x['kind'] == 'video' ? Icons.videocam : Icons.text_fields),
+                  title: Text((x['body'] ?? (x['kind'] == 'video' ? 'Vidéo' : 'Status')).toString(), maxLines: 1, overflow: TextOverflow.ellipsis),
+                  subtitle: Text('👁 ${x['views'] ?? 0} · ❤️ ${x['likes'] ?? 0} · 💬 ${x['replies'] ?? 0} · expire ${'${x['expires_at']}'.substring(11, 16)}${x['source_shop_name'] != null ? ' · repartagé' : ''}'),
+                  onTap: () => details(x),
+                  trailing: IconButton(
+                    icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
+                    onPressed: () async {
+                      try {
+                        await _db.rpc('delete_shop_status_v94', params: {'p_id': x['id']});
+                        if (mounted) setState(() => mine = _loadMine());
+                      } catch (e) {
+                        if (mounted) toast(context, Repo.err(e));
+                      }
+                    },
+                  ),
+                ),
+            ]);
+          },
+        ),
+      ]),
+    );
+  }
 }

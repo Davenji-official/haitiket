@@ -1707,7 +1707,7 @@ class _ShopPanelState extends State<ShopPanel> {
                 }
               },
             ),
-            if (active) FilledButton.tonalIcon(onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => StatusComposerScreen(shop: widget.shop))), icon: const Icon(Icons.auto_awesome_outlined), label: const Text('Mes status')),
+            if (!personal && active && (official || planValid)) FilledButton.tonalIcon(onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => StatusComposerScreen(shop: widget.shop))), icon: const Icon(Icons.auto_awesome_outlined), label: const Text('Mes status')),
             if (!personal) OutlinedButton.icon(
               onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => ShopCouponsScreen(shopId: widget.shop['id'] as String))),
               icon: const Icon(Icons.local_offer_outlined),
