@@ -12,6 +12,7 @@ import '../theme.dart';
 import 'fx.dart';
 import 'screens8.dart';
 import 'widgets.dart';
+import 'shop_status.dart';
 import 'mascot.dart';
 
 double distKm(double lat1, double lng1, double lat2, double lng2) {
@@ -383,7 +384,8 @@ class _ShopState extends State<ShopScreen> {
                     ),
                   ),
                   const SizedBox(height: 6),
-                  Text('Abonnez-vous pour être averti de chaque nouveau produit.', style: TextStyle(color: C.muted)),
+                  Text('Abonnez-vous pour être averti de chaque nouveau produit et voir ses status.', style: TextStyle(color: C.muted)),
+                  ShopStatusButton(shopId: widget.shopId, shopName: '${info['name']}', logo: info['logo_url'] as String?, follower: fol),
                   const SizedBox(height: 22),
                   Text('Produits', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: C.ink)),
                   const SizedBox(height: 10),

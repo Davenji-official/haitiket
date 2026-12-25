@@ -1037,6 +1037,14 @@ class _ShopPanelState extends State<ShopPanel> {
                 editProduct(p);
               },
             ),
+            ListTile(
+              leading: const Icon(Icons.delete_outline, color: Colors.redAccent),
+              title: const Text('Supprimer le produit', style: TextStyle(color: Colors.redAccent)),
+              onTap: () {
+                Navigator.pop(sheet);
+                removeProduct(p);
+              },
+            ),
           ]),
         ),
       );
@@ -1048,7 +1056,7 @@ class _ShopPanelState extends State<ShopPanel> {
     return GridView.builder(
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
-      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 240, mainAxisSpacing: 12, crossAxisSpacing: 12, mainAxisExtent: 338),
+      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 240, mainAxisSpacing: 12, crossAxisSpacing: 12, mainAxisExtent: 392),
       itemCount: items.length,
       itemBuilder: (_, i) => productTile(items[i]),
     );
@@ -1107,42 +1115,41 @@ class _ShopPanelState extends State<ShopPanel> {
           ),
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 0, 4, 4),
-          child: Row(children: [
-            if (!hasVariants) ...[
-              IconButton(visualDensity: VisualDensity.compact, onPressed: stock > 0 ? () => patch(p['id'] as String, {'stock': stock - 1}) : null, icon: const Icon(Icons.remove_circle_outline)),
-              Text('$stock', style: const TextStyle(fontWeight: FontWeight.w800)),
-              IconButton(visualDensity: VisualDensity.compact, onPressed: () => patch(p['id'] as String, {'stock': stock + 1}), icon: const Icon(Icons.add_circle_outline)),
-            ],
-            const Spacer(),
-            if (!unpaid) Switch(value: published, onChanged: (v) => patch(p['id'] as String, {'status': v ? 'published' : 'paused'})),
-            PopupMenuButton<String>(
-              onSelected: (v) async {
-                if (v == 'edit') {
-                  await editProduct(p);
-                } else if (v == 'delete') {
-                  await removeProduct(p);
-                } else if (v == 'wholesale') {
-                  await configureWholesale(p);
-                } else if (v == 'variants') {
-                  await variantStockDialog(context, p);
-                  reload();
-                } else if (v == 'feature') {
-                  try {
-                    await Repo.adminSetOfficialProductFeatured(p['id'] as String, p['is_featured'] != true);
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            if (!hasVariants)
+              Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                IconButton(visualDensity: VisualDensity.compact, onPressed: stock > 0 ? () => patch(p['id'] as String, {'stock': stock - 1}) : null, icon: const Icon(Icons.remove_circle_outline)),
+                Text('$stock', style: const TextStyle(fontWeight: FontWeight.w800)),
+                IconButton(visualDensity: VisualDensity.compact, onPressed: () => patch(p['id'] as String, {'stock': stock + 1}), icon: const Icon(Icons.add_circle_outline)),
+              ]),
+            Row(children: [
+              if (!unpaid) Switch(value: published, onChanged: (v) => patch(p['id'] as String, {'status': v ? 'published' : 'paused'})),
+              const Spacer(),
+              IconButton(tooltip: 'Modifier', visualDensity: VisualDensity.compact, onPressed: () => editProduct(p), icon: Icon(Icons.edit_outlined, color: C.green)),
+              IconButton(tooltip: 'Supprimer', visualDensity: VisualDensity.compact, onPressed: () => removeProduct(p), icon: const Icon(Icons.delete_outline, color: Colors.redAccent)),
+              PopupMenuButton<String>(
+                onSelected: (v) async {
+                  if (v == 'wholesale') {
+                    await configureWholesale(p);
+                  } else if (v == 'variants') {
+                    await variantStockDialog(context, p);
                     reload();
-                  } catch (e) {
-                    if (mounted) toast(context, Repo.err(e));
+                  } else if (v == 'feature') {
+                    try {
+                      await Repo.adminSetOfficialProductFeatured(p['id'] as String, p['is_featured'] != true);
+                      reload();
+                    } catch (e) {
+                      if (mounted) toast(context, Repo.err(e));
+                    }
                   }
-                }
-              },
-              itemBuilder: (_) => [
-                const PopupMenuItem(value: 'edit', child: Text('Modifier')),
-                if (hasVariants) const PopupMenuItem(value: 'variants', child: Text('Stock par variante')),
-                if (!personal && !official) PopupMenuItem(value: 'wholesale', child: Text(p['wholesale_enabled'] == true ? 'Modifier l’offre de gros' : 'Proposer un prix de gros')),
-                if (official) PopupMenuItem(value: 'feature', child: Text(p['is_featured'] == true ? 'Retirer de la mise en avant' : 'Mettre en avant')),
-                const PopupMenuItem(value: 'delete', child: Text('Supprimer')),
-              ],
-            ),
+                },
+                itemBuilder: (_) => [
+                  if (hasVariants) const PopupMenuItem(value: 'variants', child: Text('Stock par variante')),
+                  if (!personal && !official) PopupMenuItem(value: 'wholesale', child: Text(p['wholesale_enabled'] == true ? 'Modifier l’offre de gros' : 'Proposer un prix de gros')),
+                  if (official) PopupMenuItem(value: 'feature', child: Text(p['is_featured'] == true ? 'Retirer de la mise en avant' : 'Mettre en avant')),
+                ],
+              ),
+            ]),
           ]),
         ),
       ]),
@@ -1635,7 +1642,7 @@ class _ShopPanelState extends State<ShopPanel> {
               },
             ),
           if (!personal && !official && active && widget.shop['deletion_review_status'] != 'pending_admin' && widget.shop['deletion_review_status'] != 'approved') PlanCard(shop: widget.shop),
-          if (active && !personal) SellerDeliverySettingsCard(shopId: '${widget.shop['id']}'),
+          if (active) SellerDeliverySettingsCard(shopId: '${widget.shop['id']}'),
           if (active) SellerUsdRateCard(shopId: '${widget.shop['id']}'),
           if (active && !personal) AttachedCouriersCard(shopId: '${widget.shop['id']}'),
           if (!official && widget.shop['status'] != 'closed') Wrap(spacing: 8, runSpacing: 4, children: [
@@ -1700,7 +1707,7 @@ class _ShopPanelState extends State<ShopPanel> {
                 }
               },
             ),
-            if (!personal && active && (official || planValid)) FilledButton.tonalIcon(onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => StatusComposerScreen(shop: widget.shop))), icon: const Icon(Icons.auto_awesome_outlined), label: const Text('Mes status')),
+            if (active) FilledButton.tonalIcon(onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => StatusComposerScreen(shop: widget.shop))), icon: const Icon(Icons.auto_awesome_outlined), label: const Text('Mes status')),
             if (!personal) OutlinedButton.icon(
               onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => ShopCouponsScreen(shopId: widget.shop['id'] as String))),
               icon: const Icon(Icons.local_offer_outlined),

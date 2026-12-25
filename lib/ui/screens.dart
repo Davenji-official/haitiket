@@ -18,6 +18,7 @@ import '../i18n.dart';
 import 'package:geolocator/geolocator.dart' show Position;
 import 'widgets.dart';
 import 'courier_transports.dart';
+import 'shop_status.dart';
 import 'screens3.dart' show CourierScreen;
 import 'mascot.dart';
 
@@ -126,6 +127,7 @@ class _MarketplaceState extends State<MarketplaceScreen> {
               builder: (_, snap) => (snap.data ?? const []).any((x) => x['kind'] != 'personal') ? const SizedBox.shrink() : _promo(context, tr('Vous êtes commerçant ?'), 'Boutique professionnelle : 20 USD / mois. Vitrine, stock, commandes et livraison HAITIKET.', tr('Ouvrir ma boutique'), Icons.storefront, () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ShopRequestScreen()))),
             ),
             SearchPill(initialText: Repo.search.value, onChanged: liveSearch, onClear: () { searchDebounce?.cancel(); Repo.search.value = ''; }, onSubmit: (v) { searchDebounce?.cancel(); Repo.search.value = v; }),
+            const StatusBar(),
             if (q.trim().length >= 2) FutureBuilder<List<Map<String, dynamic>>>(
               future: Repo.searchShops(q),
               builder: (_, shopsState) {

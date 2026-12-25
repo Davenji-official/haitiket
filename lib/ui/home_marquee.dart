@@ -68,12 +68,19 @@ class ProductShelf extends StatelessWidget {
   final String title;
   final String? subtitle;
   final List<Map<String, dynamic>> items;
-  const ProductShelf(this.title, this.items, {super.key, this.subtitle});
+  final VoidCallback? onMore;
+  const ProductShelf(this.title, this.items, {super.key, this.subtitle, this.onMore});
   @override
   Widget build(BuildContext context) {
     if (items.isEmpty) return const SizedBox.shrink();
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Padding(padding: const EdgeInsets.only(top: 14, bottom: 2), child: Text(title, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: C.ink))),
+      Padding(
+        padding: const EdgeInsets.only(top: 14, bottom: 2),
+        child: Row(children: [
+          Expanded(child: Text(title, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: C.ink))),
+          if (onMore != null) TextButton(onPressed: onMore, child: const Text('Voir plus ›', style: TextStyle(fontWeight: FontWeight.w800))),
+        ]),
+      ),
       if (subtitle != null) Text(subtitle!, style: TextStyle(color: C.muted, fontSize: 12)),
       const SizedBox(height: 8),
       SizedBox(
@@ -250,4 +257,44 @@ Future<void> showProductActions(BuildContext context, Map<String, dynamic> p) {
       ),
     ),
   );
+}
+
+
+/// Page « Voir plus » d'une section de l'accueil : tous les articles de la période choisie.
+class FeedScreen extends StatefulWidget {
+  final String title, section;
+  final String? value;
+  const FeedScreen({super.key, required this.title, required this.section, this.value});
+  @override
+  State<FeedScreen> createState() => _FeedScreenState();
+}
+
+class _FeedScreenState extends State<FeedScreen> {
+  int days = 30;
+  late Future<List<Map<String, dynamic>>> f = Repo.homeSection(widget.section, value: widget.value, days: days);
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: Text(widget.title, style: TextStyle(fontWeight: FontWeight.w800, color: C.ink))),
+        body: ListView(padding: const EdgeInsets.all(16), children: [
+          Wrap(spacing: 8, children: [
+            for (final d in const [7, 30, 90])
+              ChoiceChip(label: Text('$d jours'), selected: days == d, onSelected: (_) => setState(() {
+                    days = d;
+                    f = Repo.homeSection(widget.section, value: widget.value, days: d);
+                  })),
+          ]),
+          const SizedBox(height: 12),
+          FutureBuilder<List<Map<String, dynamic>>>(
+            future: f,
+            builder: (_, s) {
+              if (s.connectionState != ConnectionState.done) return const Padding(padding: EdgeInsets.all(30), child: Center(child: CircularProgressIndicator()));
+              if (s.hasError) return Text(Repo.err(s.error!), style: TextStyle(color: C.muted));
+              final l = s.data ?? [];
+              if (l.isEmpty) return Padding(padding: const EdgeInsets.all(20), child: Text('Aucun article sur cette période.', style: TextStyle(color: C.muted)));
+              return ProductGrid(l);
+            },
+          ),
+        ]),
+      );
 }

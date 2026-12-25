@@ -11,7 +11,6 @@ import 'shell.dart';
 import 'widgets.dart';
 import 'mascot.dart';
 import 'home_marquee.dart';
-import 'shop_status.dart';
 import 'screens5.dart' show ShopScreen;
 
 class SearchPill extends StatefulWidget {
@@ -209,15 +208,17 @@ class _HomeState extends State<HomeScreen> {
         child: Text(l, style: TextStyle(color: fg, fontSize: 18)),
       );
 
+  void _more(String title, String section, {String? value}) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => FeedScreen(title: title, section: section, value: value)));
+
   List<Widget> _shelves() {
     final f = Repo.lastHomeFeed;
     List<Map<String, dynamic>> l(String k) => ((f[k] as List?) ?? const []).map((e) => Map<String, dynamic>.from(e as Map)).toList();
     final byCat = (f['byCategory'] as Map?) ?? const {};
     final cats = byCat.entries.toList()..sort((a, b) => (b.value as List).length.compareTo((a.value as List).length));
     return [
-      ProductShelf('Boutique officielle HAITIKET', l('official'), subtitle: 'Toujours là, toujours fiable'),
-      ProductShelf('Les plus vendus', l('best'), subtitle: 'Les articles que tout le monde commande en ce moment'),
-      for (final e in cats.take(6)) ProductShelf('Rayon : ${e.key}', (e.value as List).map((x) => Map<String, dynamic>.from(x as Map)).toList()),
+      ProductShelf('Boutique officielle HAITIKET', l('official'), subtitle: 'Toujours là, toujours fiable', onMore: () => _more('Boutique officielle HAITIKET', 'official')),
+      ProductShelf('Les plus vendus', l('best'), subtitle: 'Les articles que tout le monde commande en ce moment', onMore: () => _more('Les plus vendus (30 jours)', 'best')),
+      for (final e in cats.take(6)) ProductShelf('Rayon : ${e.key}', (e.value as List).map((x) => Map<String, dynamic>.from(x as Map)).toList(), onMore: () => _more('Rayon : ${e.key}', 'category', value: '${e.key}')),
     ];
   }
 
@@ -312,7 +313,6 @@ class _HomeState extends State<HomeScreen> {
         },
       ),
       const SizedBox(height: 56),
-      const StatusBar(),
       Text(tr('À DÉCOUVRIR'), style: const TextStyle(color: C.terracotta, fontWeight: FontWeight.w800, letterSpacing: 3, fontSize: 16)),
       const SizedBox(height: 10),
       Text(tr('Les trouvailles du moment'), style: TextStyle(fontSize: 38, height: 1.1, fontWeight: FontWeight.w800, color: C.ink, letterSpacing: -1)),
@@ -345,7 +345,7 @@ class _HomeState extends State<HomeScreen> {
             ],
             ..._shelves(),
             const SizedBox(height: 14),
-            Text('Pour vous', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: C.ink)),
+            Row(children: [Expanded(child: Text('Pour vous', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: C.ink))), TextButton(onPressed: () => _more('Nouveautés (30 jours)', 'new'), child: const Text('Voir plus ›', style: TextStyle(fontWeight: FontWeight.w800)))]),
             const SizedBox(height: 8),
             ProductGrid(items),
           ]);
