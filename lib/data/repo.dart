@@ -538,6 +538,16 @@ class Repo {
     } catch (_) {}
   }
 
+  /// Tous les articles d'une section de l'accueil (« Voir plus »), sur 7 / 30 / 90 jours.
+  static Future<List<Map<String, dynamic>>> homeSection(String section, {String? value, int days = 30}) async {
+    final r = await _c.rpc('home_section_v95', params: {'p_section': section, 'p_value': value, 'p_days': days, 'p_limit': 120});
+    final ids = (r as List).map((e) => '$e').toList();
+    if (ids.isEmpty) return [];
+    final rows = await productsByIds(ids);
+    final byId = {for (final p in rows) '${p['id']}': p};
+    return [for (final i in ids) if (byId[i] != null) byId[i]!];
+  }
+
   static Map<String, dynamic> lastHomeFeed = {};
 
   static const _productSelect =
