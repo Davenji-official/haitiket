@@ -66,3 +66,7 @@
 - Accueil : « Voir plus » sur chaque flux (7 / 30 / 90 jours).
 - Livraison Bazar : rappel au vendeur à la commande payée (la mission s'ouvre quand il marque « Prête »). Diagnostic : docs/DIAGNOSTIC_BAZAR_LIVRAISON.sql.
 - Réglages de livraison / préparation visibles aussi pour le Bazar.
+
+## V96 (migration 0089)
+- Status : réservés à la boutique officielle et aux boutiques professionnelles au forfait payé (le Bazar n'en publie plus ; les utilisateurs ne publient pas : ils réagissent, répondent, partagent). Plusieurs photos/vidéos à la fois, textes et stickers déplaçables, réactions emoji, nombre et liste des personnes qui ont vu.
+- Tableau « Bazar vs Boutique pro » complété avec tous les accès.
