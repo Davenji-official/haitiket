@@ -31,6 +31,7 @@ import '../i18n.dart';
 import 'product_detail.dart' show ProductDetailScreen;
 import 'pro_upgrade_card.dart';
 import 'order_timer.dart';
+import 'shop_status.dart';
 import 'home_marquee.dart' show SellerKind;
 
 int _jsonListCount(String value) { try { final x = jsonDecode(value.isEmpty ? '[]' : value); return x is List ? x.length : 0; } catch (_) { return 0; } }
@@ -940,6 +941,26 @@ class _ShopPanelState extends State<ShopPanel> {
   String? catId;
   int imgKey = 0;
   late final Future<List<Map<String, dynamic>>> cats = Repo.categories();
+  bool passActive = false;
+  int maxListings = 10;
+
+  @override
+  void initState() {
+    super.initState();
+    loadPass();
+  }
+
+  Future<void> loadPass() async {
+    if (widget.shop['kind'] != 'personal') return;
+    final d = await Repo.bazarPassStatus();
+    if (mounted) {
+      setState(() {
+        passActive = d['active'] == true;
+        maxListings = (d['max_listings'] as num?)?.toInt() ?? 10;
+      });
+    }
+  }
+
   bool get personal => widget.shop['kind'] == 'personal';
   bool get official => widget.shop['is_official'] == true;
   bool get planValid {
@@ -961,10 +982,13 @@ class _ShopPanelState extends State<ShopPanel> {
   late Future<List<Map<String, dynamic>>> products = Repo.shopProducts(widget.shop['id'] as String);
   late Future<List<Map<String, dynamic>>> orders = Repo.shopOrders(widget.shop['id'] as String);
 
-  void reload() => setState(() {
-        products = Repo.shopProducts(widget.shop['id'] as String);
-        orders = Repo.shopOrders(widget.shop['id'] as String);
-      });
+  void reload() {
+    setState(() {
+      products = Repo.shopProducts(widget.shop['id'] as String);
+      orders = Repo.shopOrders(widget.shop['id'] as String);
+    });
+    loadPass();
+  }
 
   Widget productSections(List<Map<String, dynamic>> items) {
     if (items.isEmpty) return productGrid(items);
@@ -1036,8 +1060,8 @@ class _ShopPanelState extends State<ShopPanel> {
     final unpaid = p['source'] == 'bazar' && !paidOk(p);
     final hasVariants = ((p['product_variants'] as List?) ?? const []).isNotEmpty;
     final stock = (p['stock'] as num?)?.toInt() ?? 0;
-    final badgeColor = unpaid ? C.terracotta : (published ? C.green : Colors.black54);
-    final badgeText = unpaid ? 'Non payé' : (published ? 'Publié' : 'Masqué');
+    final badgeColor = unpaid ? (passActive ? const Color(0xFF7B3FE4) : C.terracotta) : (published ? C.green : Colors.black54);
+    final badgeText = unpaid ? (passActive ? 'Brouillon' : 'Non payé') : (published ? 'Publié' : 'Masqué');
     return Container(
       decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(16), border: Border.all(color: C.line)),
       clipBehavior: Clip.antiAlias,
@@ -1068,7 +1092,7 @@ class _ShopPanelState extends State<ShopPanel> {
             const SizedBox(height: 2),
             Text(money(p['price_minor'] as num, p['currency'] as String), style: TextStyle(fontWeight: FontWeight.w900, color: C.green)),
             Text(
-              p['source'] == 'bazar' ? (paidOk(p) ? 'Payé jusqu’au ${(p['paid_until'] as String).substring(0, 10)}' : 'Paiement requis pour publier') : 'Stock : $stock',
+              p['source'] == 'bazar' ? (paidOk(p) ? 'Payé jusqu’au ${(p['paid_until'] as String).substring(0, 10)}' : (passActive ? 'Forfait actif : publication gratuite' : 'Paiement requis pour publier')) : 'Stock : $stock',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(color: unpaid ? C.terracotta : C.muted, fontSize: 12),
@@ -1079,7 +1103,7 @@ class _ShopPanelState extends State<ShopPanel> {
         if (unpaid)
           Padding(
             padding: const EdgeInsets.fromLTRB(8, 0, 8, 0),
-            child: SizedBox(width: double.infinity, child: FilledButton(onPressed: () async { await payBazarFromWallet(context, p['id'] as String); reload(); }, child: const Text('Payer et publier'))),
+            child: SizedBox(width: double.infinity, child: FilledButton(onPressed: () async { await payBazarFromWallet(context, p['id'] as String); reload(); }, child: Text(passActive ? 'Publier (gratuit)' : 'Payer et publier'))),
           ),
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 0, 4, 4),
@@ -1676,6 +1700,7 @@ class _ShopPanelState extends State<ShopPanel> {
                 }
               },
             ),
+            if (!personal && active && (official || planValid)) FilledButton.tonalIcon(onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => StatusComposerScreen(shop: widget.shop))), icon: const Icon(Icons.auto_awesome_outlined), label: const Text('Mes status')),
             if (!personal) OutlinedButton.icon(
               onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => ShopCouponsScreen(shopId: widget.shop['id'] as String))),
               icon: const Icon(Icons.local_offer_outlined),
@@ -1698,7 +1723,7 @@ class _ShopPanelState extends State<ShopPanel> {
                   if (personal)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 8),
-                      child: Text('${items.length} / 10 annonces Bazar. Pour en publier davantage : supprimez une annonce ou ouvrez une boutique professionnelle dans le Marketplace.', style: TextStyle(color: items.length >= 10 ? C.terracotta : C.muted, fontWeight: FontWeight.w700, fontSize: 12)),
+                      child: Text('${items.length} / $maxListings annonces Bazar. Pour en publier davantage : supprimez une annonce ou ouvrez une boutique professionnelle dans le Marketplace.', style: TextStyle(color: items.length >= maxListings ? C.terracotta : C.muted, fontWeight: FontWeight.w700, fontSize: 12)),
                     ),
                   productSections(items),
                 ]);

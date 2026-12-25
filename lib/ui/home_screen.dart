@@ -11,6 +11,7 @@ import 'shell.dart';
 import 'widgets.dart';
 import 'mascot.dart';
 import 'home_marquee.dart';
+import 'shop_status.dart';
 import 'screens5.dart' show ShopScreen;
 
 class SearchPill extends StatefulWidget {
@@ -175,7 +176,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeState extends State<HomeScreen> {
   Timer? timer;
-  late Future<List<Map<String, dynamic>>> disc = Repo.discover(take: 24);
+  late Future<List<Map<String, dynamic>>> disc = Repo.homeMixed();
 
   void go(Sec s) => widget.go(s);
 
@@ -184,7 +185,7 @@ class _HomeState extends State<HomeScreen> {
     super.initState();
     // Nouvelle sélection variée (Marketplace et Bazar) toutes les 15 minutes.
     timer = Timer.periodic(const Duration(minutes: 15), (_) {
-      if (mounted) setState(() => disc = Repo.discover(take: 24));
+      if (mounted) setState(() => disc = Repo.homeMixed());
     });
   }
 
@@ -207,6 +208,18 @@ class _HomeState extends State<HomeScreen> {
         decoration: BoxDecoration(color: bg, shape: BoxShape.circle, border: Border.all(color: C.mint, width: 3)),
         child: Text(l, style: TextStyle(color: fg, fontSize: 18)),
       );
+
+  List<Widget> _shelves() {
+    final f = Repo.lastHomeFeed;
+    List<Map<String, dynamic>> l(String k) => ((f[k] as List?) ?? const []).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+    final byCat = (f['byCategory'] as Map?) ?? const {};
+    final cats = byCat.entries.toList()..sort((a, b) => (b.value as List).length.compareTo((a.value as List).length));
+    return [
+      ProductShelf('Boutique officielle HAITIKET', l('official'), subtitle: 'Toujours là, toujours fiable'),
+      ProductShelf('Les plus vendus', l('best'), subtitle: 'Les articles que tout le monde commande en ce moment'),
+      for (final e in cats.take(6)) ProductShelf('Rayon : ${e.key}', (e.value as List).map((x) => Map<String, dynamic>.from(x as Map)).toList()),
+    ];
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -299,6 +312,7 @@ class _HomeState extends State<HomeScreen> {
         },
       ),
       const SizedBox(height: 56),
+      const StatusBar(),
       Text(tr('À DÉCOUVRIR'), style: const TextStyle(color: C.terracotta, fontWeight: FontWeight.w800, letterSpacing: 3, fontSize: 16)),
       const SizedBox(height: 10),
       Text(tr('Les trouvailles du moment'), style: TextStyle(fontSize: 38, height: 1.1, fontWeight: FontWeight.w800, color: C.ink, letterSpacing: -1)),
@@ -327,8 +341,12 @@ class _HomeState extends State<HomeScreen> {
             Text('Marketplace et Bazar mélangés · faites glisser, touchez un produit pour agir', style: TextStyle(color: C.muted, fontSize: 12)),
             const SizedBox(height: 10),
             DiscoverMarquee(items),
-            const SizedBox(height: 14),
+            const SizedBox(height: 6),
             ],
+            ..._shelves(),
+            const SizedBox(height: 14),
+            Text('Pour vous', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: C.ink)),
+            const SizedBox(height: 8),
             ProductGrid(items),
           ]);
         },
@@ -336,10 +354,10 @@ class _HomeState extends State<HomeScreen> {
     ];
     return RefreshIndicator(
       onRefresh: () async {
-        setState(() => disc = Repo.discover(take: 24));
+        setState(() => disc = Repo.homeMixed());
         await disc;
       },
-      child: ListView(padding: const EdgeInsets.fromLTRB(18, 28, 18, 40), children: [for (var i = 0; i < kids.length; i++) FadeSlideIn(index: i, child: kids[i])]),
+      child: ListView(keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag, padding: const EdgeInsets.fromLTRB(18, 28, 18, 40), children: [for (var i = 0; i < kids.length; i++) FadeSlideIn(index: i, child: kids[i])]),
     );
   }
 }

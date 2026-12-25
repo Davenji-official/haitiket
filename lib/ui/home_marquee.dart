@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart' show Ticker;
 import 'package:flutter/services.dart';
 import '../data/repo.dart';
 import '../theme.dart';
@@ -29,7 +30,67 @@ class SellerKind {
   }
 }
 
+/// Carte produit compacte (bandeau et étagères d'accueil).
+Widget productMiniCard(BuildContext context, Map<String, dynamic> p, {double width = 190}) {
+  final k = SellerKind.of(p);
+  final img = p['image_url'] as String?;
+  return GestureDetector(
+    onTap: () => showProductActions(context, p),
+    child: Container(
+      width: width,
+      decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(22), border: Border.all(color: C.line)),
+      clipBehavior: Clip.antiAlias,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        SizedBox(
+          height: 170,
+          width: double.infinity,
+          child: Stack(fit: StackFit.expand, children: [
+            if (img != null && img.isNotEmpty) Image.network(img, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(color: C.mint)) else Container(color: C.mint, child: Icon(Icons.shopping_basket_outlined, size: 40, color: C.green)),
+            Positioned(left: 8, top: 8, child: _KindChip(k)),
+          ]),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('${p['name']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w800, color: C.ink, fontSize: 15)),
+            Text('${(p['shops'] as Map?)?['name'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: C.muted, fontSize: 12)),
+            const SizedBox(height: 4),
+            Text(money(p['price_minor'] as num, (p['currency'] ?? 'HTG') as String), style: TextStyle(fontWeight: FontWeight.w900, color: C.green)),
+          ]),
+        ),
+      ]),
+    ),
+  );
+}
+
+/// Étagère horizontale classique (un rayon / une catégorie).
+class ProductShelf extends StatelessWidget {
+  final String title;
+  final String? subtitle;
+  final List<Map<String, dynamic>> items;
+  const ProductShelf(this.title, this.items, {super.key, this.subtitle});
+  @override
+  Widget build(BuildContext context) {
+    if (items.isEmpty) return const SizedBox.shrink();
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Padding(padding: const EdgeInsets.only(top: 14, bottom: 2), child: Text(title, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: C.ink))),
+      if (subtitle != null) Text(subtitle!, style: TextStyle(color: C.muted, fontSize: 12)),
+      const SizedBox(height: 8),
+      SizedBox(
+        height: 284,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          itemCount: items.length,
+          separatorBuilder: (_, __) => const SizedBox(width: 12),
+          itemBuilder: (_, i) => productMiniCard(context, items[i]),
+        ),
+      ),
+    ]);
+  }
+}
+
 /// Bandeau de produits (Marketplace + Bazar mélangés) qui défile tout seul de droite à gauche.
+/// Entraîné par une animation (aucun défilement programmé : pas de conflit avec le défilement de la page).
 /// On peut le faire glisser à la main dans les deux sens ; toucher un produit ouvre ses actions.
 class DiscoverMarquee extends StatefulWidget {
   final List<Map<String, dynamic>> items;
@@ -38,89 +99,61 @@ class DiscoverMarquee extends StatefulWidget {
   State<DiscoverMarquee> createState() => _DiscoverMarqueeState();
 }
 
-class _DiscoverMarqueeState extends State<DiscoverMarquee> {
-  static const double cardW = 190;
-  late final List<Map<String, dynamic>> list = (List<Map<String, dynamic>>.from(widget.items)..shuffle(math.Random()));
-  late final ScrollController sc = ScrollController(initialScrollOffset: (cardW + 12) * math.max(1, list.length) * 400);
-  Timer? tick;
-  Timer? resume;
+class _DiscoverMarqueeState extends State<DiscoverMarquee> with SingleTickerProviderStateMixin {
+  static const double cardW = 190, gap = 12;
+  late final List<Map<String, dynamic>> list = (List<Map<String, dynamic>>.from(widget.items)..shuffle(math.Random())).take(12).toList();
+  double offset = 0;
   bool paused = false;
+  Timer? resume;
+  Duration last = Duration.zero;
+  late final Ticker ticker = createTicker((d) {
+    final dt = (d - last).inMicroseconds / 1e6;
+    last = d;
+    if (!paused && dt > 0 && dt < 0.2) setState(() => offset = (offset + 38 * dt) % total);
+  });
+
+  double get total => list.length * (cardW + gap);
 
   @override
   void initState() {
     super.initState();
-    tick = Timer.periodic(const Duration(milliseconds: 30), (_) {
-      if (!paused && sc.hasClients) sc.jumpTo(sc.offset + 0.9);
-    });
+    ticker.start();
   }
 
   @override
   void dispose() {
-    tick?.cancel();
     resume?.cancel();
-    sc.dispose();
+    ticker.dispose();
     super.dispose();
-  }
-
-  void hold() {
-    resume?.cancel();
-    paused = true;
-  }
-
-  void release() {
-    resume?.cancel();
-    resume = Timer(const Duration(seconds: 3), () => paused = false);
   }
 
   @override
   Widget build(BuildContext context) {
     if (list.isEmpty) return const SizedBox.shrink();
-    return SizedBox(
-      height: 292,
-      child: Listener(
-        onPointerDown: (_) => hold(),
-        onPointerUp: (_) => release(),
-        onPointerCancel: (_) => release(),
-        child: ListView.builder(
-          controller: sc,
-          scrollDirection: Axis.horizontal,
-          itemBuilder: (_, i) => Padding(padding: const EdgeInsets.only(right: 12), child: _card(context, list[i % list.length])),
+    final cards = [for (var r = 0; r < 5; r++) for (final p in list) Padding(padding: const EdgeInsets.only(right: gap), child: productMiniCard(context, p, width: cardW))];
+    return RepaintBoundary(
+      child: SizedBox(
+        height: 292,
+        child: GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          onHorizontalDragStart: (_) {
+            resume?.cancel();
+            paused = true;
+          },
+          onHorizontalDragUpdate: (d) => setState(() => offset = (offset - d.delta.dx) % total),
+          onHorizontalDragEnd: (_) {
+            resume?.cancel();
+            resume = Timer(const Duration(seconds: 3), () => paused = false);
+          },
+          child: ClipRect(
+            child: OverflowBox(
+              alignment: Alignment.topLeft,
+              minWidth: 0,
+              maxWidth: double.infinity,
+              child: Transform.translate(offset: Offset(-offset - total, 0), child: Row(mainAxisSize: MainAxisSize.min, children: cards)),
+            ),
+          ),
         ),
-      ),
-    );
-  }
-
-  Widget _card(BuildContext context, Map<String, dynamic> p) {
-    final k = SellerKind.of(p);
-    final img = p['image_url'] as String?;
-    return GestureDetector(
-      onTap: () => showProductActions(context, p),
-      child: Container(
-        width: cardW,
-        decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(22), border: Border.all(color: C.line)),
-        clipBehavior: Clip.antiAlias,
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          SizedBox(
-            height: 170,
-            width: double.infinity,
-            child: Stack(fit: StackFit.expand, children: [
-              if (img != null && img.isNotEmpty)
-                Image.network(img, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(color: C.mint))
-              else
-                Container(color: C.mint, child: Icon(Icons.shopping_basket_outlined, size: 40, color: C.green)),
-              Positioned(left: 8, top: 8, child: _KindChip(k)),
-            ]),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('${p['name']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w800, color: C.ink, fontSize: 15)),
-              Text('${(p['shops'] as Map?)?['name'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: C.muted, fontSize: 12)),
-              const SizedBox(height: 4),
-              Text(money(p['price_minor'] as num, (p['currency'] ?? 'HTG') as String), style: TextStyle(fontWeight: FontWeight.w900, color: C.green)),
-            ]),
-          ),
-        ]),
       ),
     );
   }
