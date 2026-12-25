@@ -538,6 +538,43 @@ class Repo {
     } catch (_) {}
   }
 
+  static Map<String, dynamic> lastHomeFeed = {};
+
+  static const _productSelect =
+      'id,name,price_minor,currency,description,image_url,stock,source,paid_until,is_featured,unit_label,attributes,category_id,audience,audiences,categories(name),shop_id,product_tiers(min_qty,unit_price_minor,label),product_variants(id,size,color_name,color_hex,stock,audience,sku,unit_label,price_minor,attributes),shops(id,name,lat,lng,kind,is_official,official_badge_label,verified_at,logo_url)';
+
+  static Future<List<Map<String, dynamic>>> productsByIds(List<String> ids) async {
+    if (ids.isEmpty) return [];
+    final rows = await _c.from('products').select(_productSelect).eq('status', 'published').inFilter('id', ids);
+    return List<Map<String, dynamic>>.from(rows);
+  }
+
+  /// Flux d'accueil : produits de boutiques et de Bazars différents à chaque ouverture, boutique officielle toujours présente,
+  /// plus vendus et produits liés aux recherches fréquentes. Les étagères par catégorie sont dans [lastHomeFeed].
+  static Future<List<Map<String, dynamic>>> homeMixed() async {
+    try {
+      final r = Map<String, dynamic>.from(await _c.rpc('home_feed_v94', params: {'p_limit': 60}) as Map);
+      List<String> ids(String k) => ((r[k] as List?) ?? const []).map((e) => '$e').toList();
+      final all = <String>{...ids('official'), ...ids('best'), ...ids('trending'), ...ids('random')}.toList();
+      if (all.isEmpty) return discover(take: 24);
+      final rows = await productsByIds(all);
+      final byId = {for (final p in rows) '${p['id']}': p};
+      List<Map<String, dynamic>> pick(String k) => [for (final i in ids(k)) if (byId[i] != null) byId[i]!];
+      final seen = <String>{};
+      final mixed = [for (final p in [...pick('official'), ...pick('best'), ...pick('trending'), ...pick('random')]) if (seen.add('${p['id']}')) p]..shuffle();
+      final byCat = <String, List<Map<String, dynamic>>>{};
+      for (final p in rows) {
+        final n = ((p['categories'] as Map?)?['name'] as String?)?.trim() ?? '';
+        if (n.isNotEmpty) byCat.putIfAbsent(n, () => []).add(p);
+      }
+      lastHomeFeed = {'best': pick('best'), 'official': pick('official'), 'byCategory': byCat};
+      return mixed;
+    } catch (_) {
+      lastHomeFeed = {};
+      return discover(take: 24);
+    }
+  }
+
   static Future<Map<String, dynamic>> p2pFeeInfo() async {
     try {
       return Map<String, dynamic>.from(await _c.rpc('p2p_fee_info') as Map);
