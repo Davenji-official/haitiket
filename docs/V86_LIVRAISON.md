@@ -53,3 +53,9 @@
 - Livreur : interrupteurs « appel direct » et « WhatsApp » (Network).
 - Bazar : la photo de profil du particulier devient le logo de son Bazar.
 - NON fait : statuts de boutique (type WhatsApp) ; chiffrement de bout en bout.
+
+## V94 (migration 0087)
+- Correctif de build : import manquant (gestures) dans chat_extras.dart.
+- Accueil : flux aléatoire à chaque ouverture (boutiques et Bazars différents, boutique officielle toujours présente), étagères « Les plus vendus » et par rayon ; bandeau défilant réécrit (animation, sans défilement programmé) ; le clavier se ferme au défilement.
+- Bazar : les cartes tiennent compte du forfait actif (« Publier (gratuit) ») ; maximum d'annonces affiché d'après le réglage bazar_max_listings ; suppression d'un produit rendue fiable.
+- Status de boutique : photo, texte/émojis, lien, produit, repartage ; 24 h ; réservé à la boutique officielle et aux boutiques pro au forfait payé. Vidéo : non incluse.
