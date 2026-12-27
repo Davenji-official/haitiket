@@ -1364,7 +1364,7 @@ class Repo {
   static Future<Map<String, dynamic>?> myCourierApplication() async {
     final u = currentUser();
     if (u == null) return null;
-    final rows = await _c.from('courier_applications').select('status,transport,transports,zone,verified_at,share_call,share_whatsapp').eq('user_id', u.id).order('created_at', ascending: false).limit(1);
+    final rows = await _c.from('courier_applications').select('status,transport,transports,zone,verified_at,share_call,share_whatsapp,call_phone,whatsapp_phone').eq('user_id', u.id).order('created_at', ascending: false).limit(1);
     final l = List<Map<String, dynamic>>.from(rows);
     return l.isEmpty ? null : l.first;
   }
@@ -1703,6 +1703,10 @@ class Repo {
     await ensureShopNameFree(name);
     final r = await _c.rpc('ensure_personal_shop_v86', params: {'p_city': city, 'p_name': name});
     return r as String;
+  }
+
+  static Future<void> updateMyCourierNumbers(String call, String whatsapp) async {
+    await _c.rpc('update_my_courier_numbers_v97', params: {'p_call': call, 'p_whatsapp': whatsapp});
   }
 
   static Future<void> updateMyCourierContact(bool call, bool whatsapp) async {
