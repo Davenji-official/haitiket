@@ -104,9 +104,20 @@ class StatusBar extends StatefulWidget {
 
 class _StatusBarState extends State<StatusBar> {
   late Future<List<Map<String, dynamic>>> f = _load();
+  List<Map<String, dynamic>> myPro = [];
 
   Future<List<Map<String, dynamic>>> _load() async {
     if (currentUser() == null) return [];
+    try {
+      final mine = await Repo.myShops();
+      final now = DateTime.now();
+      myPro = mine.where((x) {
+        if (x['status'] != 'active') return false;
+        if (x['is_official'] == true) return true;
+        final u = DateTime.tryParse('${x['plan_paid_until'] ?? ''}');
+        return x['kind'] == 'pro' && u != null && u.isAfter(now);
+      }).toList();
+    } catch (_) {}
     try {
       return _maps(await _db.rpc('list_status_shops_v94'));
     } catch (_) {
@@ -114,25 +125,52 @@ class _StatusBarState extends State<StatusBar> {
     }
   }
 
+  Future<void> addStatus() async {
+    if (myPro.isEmpty) return;
+    Map<String, dynamic>? shop = myPro.length == 1 ? myPro.first : null;
+    if (shop == null) {
+      final id = await showModalBottomSheet<String>(context: context, builder: (c) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [for (final x in myPro) ListTile(title: Text('${x['name']}'), onTap: () => Navigator.pop(c, '${x['id']}'))])));
+      if (id == null) return;
+      shop = myPro.firstWhere((x) => '${x['id']}' == id);
+    }
+    if (!mounted) return;
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => StatusComposerScreen(shop: shop!)));
+    if (mounted) setState(() => f = _load());
+  }
+
   @override
   Widget build(BuildContext context) => FutureBuilder<List<Map<String, dynamic>>>(
         future: f,
         builder: (_, s) {
           final l = s.data ?? const <Map<String, dynamic>>[];
-          if (l.isEmpty) return const SizedBox.shrink();
+          final canAdd = myPro.isNotEmpty;
+          if (l.isEmpty && !canAdd) return const SizedBox.shrink();
           return Padding(
             padding: const EdgeInsets.only(top: 12, bottom: 4),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Status de vos boutiques et Bazars', style: TextStyle(fontWeight: FontWeight.w800, color: C.ink)),
+              Text('Status', style: TextStyle(fontWeight: FontWeight.w800, color: C.ink)),
               const SizedBox(height: 8),
               SizedBox(
                 height: 96,
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
-                  itemCount: l.length,
+                  itemCount: l.length + (canAdd ? 1 : 0),
                   separatorBuilder: (_, __) => const SizedBox(width: 14),
                   itemBuilder: (_, i) {
-                    final x = l[i];
+                    if (canAdd && i == 0) {
+                      return GestureDetector(
+                        onTap: addStatus,
+                        child: SizedBox(
+                          width: 70,
+                          child: Column(children: [
+                            Container(width: 64, height: 64, decoration: BoxDecoration(shape: BoxShape.circle, color: C.mint, border: Border.all(color: C.green, width: 2)), child: Icon(Icons.add, color: C.green, size: 30)),
+                            const SizedBox(height: 4),
+                            Text('Ajouter', maxLines: 1, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: C.green)),
+                          ]),
+                        ),
+                      );
+                    }
+                    final x = l[i - (canAdd ? 1 : 0)];
                     final logo = x['logo_url'] as String?;
                     final kind = x['kind'] == 'personal' ? const [Color(0xFF7B3FE4), Color(0xFFEC4899)] : (x['is_official'] == true ? const [Color(0xFF1B7F4C), Color(0xFF7BE0A5)] : const [Color(0xFF1565C0), Color(0xFF38BDF8)]);
                     return GestureDetector(
@@ -834,6 +872,35 @@ class _StatusComposerState extends State<StatusComposerScreen> {
           },
         ),
       ]),
+    );
+  }
+}
+
+
+/// Logo d'une boutique entouré d'un anneau coloré quand elle a des status visibles : toucher l'anneau ouvre les status.
+class ShopLogoStatus extends StatelessWidget {
+  final String shopId, shopName;
+  final String? logo;
+  final Widget child;
+  const ShopLogoStatus({super.key, required this.shopId, required this.shopName, this.logo, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    if (currentUser() == null) return child;
+    return FutureBuilder<dynamic>(
+      future: _db.rpc('shop_statuses_v94', params: {'p_shop': shopId}).then<dynamic>((v) => v, onError: (_) => <dynamic>[]),
+      builder: (_, s) {
+        final n = (s.data is List) ? (s.data as List).length : 0;
+        if (n == 0) return child;
+        return GestureDetector(
+          onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(fullscreenDialog: true, builder: (_) => StatusViewer(shopId: shopId, shopName: shopName, logo: logo))),
+          child: Container(
+            padding: const EdgeInsets.all(4),
+            decoration: const BoxDecoration(shape: BoxShape.circle, gradient: LinearGradient(colors: [Color(0xFF1565C0), Color(0xFF7B3FE4), Color(0xFFEC4899)])),
+            child: child,
+          ),
+        );
+      },
     );
   }
 }

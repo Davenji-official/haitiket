@@ -3,6 +3,7 @@ import 'dark_mode.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'product_gallery.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../data/repo.dart';
 import '../i18n.dart';
@@ -59,49 +60,13 @@ class _GalleryState extends State<_Gallery> {
                       final it = items[i];
                       if (it['kind'] == 'video') {
                         return GestureDetector(
-                          onTap: () => launchUrl(Uri.parse(it['url'] as String), mode: kIsWeb ? LaunchMode.platformDefault : LaunchMode.externalApplication),
+                          onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(fullscreenDialog: true, builder: (_) => FullGallery(items: items, initial: i))),
                           child: Container(color: C.deep, child: const Column(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(Icons.play_circle_fill, size: 84, color: Colors.white), SizedBox(height: 8), Text('Voir la vidéo', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800))])),
                         );
                       }
                       return GestureDetector(
                         behavior: HitTestBehavior.opaque,
-                        onTap: () => showDialog<void>(
-                          context: context,
-                          barrierColor: Colors.black,
-                          builder: (dialogContext) => Dialog.fullscreen(
-                            backgroundColor: Colors.black,
-                            child: Stack(children: [
-                              Center(
-                                child: InteractiveViewer(
-                                  minScale: 0.8,
-                                  maxScale: 5,
-                                  child: DarkSafe(child: Image.network(
-                                    it['url'] as String,
-                                    fit: BoxFit.contain,
-                                    errorBuilder: (_, __, ___) => const Icon(Icons.broken_image_outlined, color: Colors.white, size: 64),
-                                  )),
-                                ),
-                              ),
-                              Positioned(
-                                top: 12,
-                                right: 12,
-                                child: SafeArea(
-                                  child: IconButton.filledTonal(
-                                    tooltip: 'Fermer l’image agrandie',
-                                    onPressed: () => Navigator.of(dialogContext).pop(),
-                                    icon: const Icon(Icons.close),
-                                  ),
-                                ),
-                              ),
-                              const Positioned(
-                                left: 0,
-                                right: 0,
-                                bottom: 18,
-                                child: Text('Pincez pour zoomer · Faites glisser pour examiner l’image', textAlign: TextAlign.center, style: TextStyle(color: Colors.white70)),
-                              ),
-                            ]),
-                          ),
-                        ),
+                        onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(fullscreenDialog: true, builder: (_) => FullGallery(items: items, initial: i))),
                         child: DarkSafe(child: Image.network(it['url'] as String, fit: BoxFit.cover, errorBuilder: (_, __, ___) => placeholder())),
                       );
                     },

@@ -347,7 +347,7 @@ class _ShopState extends State<ShopScreen> {
                 Positioned(
                   left: 18,
                   bottom: -38,
-                  child: CircleAvatar(radius: 42, backgroundColor: C.card, child: CircleAvatar(radius: 38, backgroundColor: accent, backgroundImage: logo == null ? null : NetworkImage(logo), child: logo == null ? const Icon(Icons.storefront, color: Colors.white, size: 36) : null)),
+                  child: ShopLogoStatus(shopId: widget.shopId, shopName: '${info['name']}', logo: info['logo_url'] as String?, child: CircleAvatar(radius: 42, backgroundColor: C.card, child: CircleAvatar(radius: 38, backgroundColor: accent, backgroundImage: logo == null ? null : NetworkImage(logo), child: logo == null ? const Icon(Icons.storefront, color: Colors.white, size: 36) : null))),
                 ),
               ]),
               const SizedBox(height: 50),
