@@ -70,3 +70,11 @@
 ## V96 (migration 0089)
 - Status : réservés à la boutique officielle et aux boutiques professionnelles au forfait payé (le Bazar n'en publie plus ; les utilisateurs ne publient pas : ils réagissent, répondent, partagent). Plusieurs photos/vidéos à la fois, textes et stickers déplaçables, réactions emoji, nombre et liste des personnes qui ont vu.
 - Tableau « Bazar vs Boutique pro » complété avec tous les accès.
+
+## V97 (migration 0090)
+- Messagerie : retirer une discussion efface aussi son historique pour vous.
+- Bazar : fermer ou rouvrir un Bazar annule le forfait payé ; il faut en payer un nouveau. Boutique pro : l'abonnement est lié à la boutique, une nouvelle boutique repart sans abonnement.
+- Livreurs : plus de blocage par GPS ni par distance (cause des « missions invisibles ») ; alerte de tous les livreurs approuvés ; un nouveau livreur reçoit les missions déjà ouvertes ; proposer son prix et choisir une offre sans exiger le GPS.
+- Livreur : numéro d'appel et numéro WhatsApp distincts.
+- Produits : galerie plein écran avec zoom et navigation entre photos/vidéos sans quitter la galerie.
+- Status : bouton « Ajouter » dans la rangée du Marketplace pour les boutiques pro ; anneau de status autour du logo de la boutique.
