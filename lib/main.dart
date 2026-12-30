@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'ambiance.dart';
 import 'app_lock.dart';
+import 'live_alerts.dart';
 import 'config.dart';
 import 'data/repo.dart';
 import 'i18n.dart';
@@ -25,6 +26,7 @@ Future<void> main() async {
   await BalancePrivacy.restore();
   await AppLock.restore();
   if (Config.configured) AmbianceController.start();
+  if (Config.configured) LiveAlerts.start();
   await CartStore.restore();
   CartStore.lines.addListener(CartStore.persist);
   runApp(const HaitiketApp());
