@@ -823,7 +823,7 @@ class _OrdersState extends State<OrdersScreen> with WidgetsBindingObserver {
                           ),
                           const Text('Le paiement est vérifié côté serveur. Le solde utilisé doit être dans la même devise que la commande.'),
                         ],
-                        if (o['status'] != 'PENDING_PAYMENT' && o['status'] != 'CANCELLED') TextButton(onPressed: () => showPin(context, o['id'] as String, 'Code de remise'), child: const Text('Mon code de remise')),
+                        if (o['delivery_mode'] == 'delivery' ? ['IN_TRANSIT', 'DELIVERED', 'COMPLETED'].contains(o['status']) : ['READY_FOR_PICKUP', 'DELIVERED', 'COMPLETED'].contains(o['status'])) TextButton(onPressed: () => showPin(context, o['id'] as String, 'Code de remise'), child: const Text('Mon code de remise')),
                         if (o['status'] == 'READY_FOR_PICKUP' || o['status'] == 'IN_TRANSIT')
                           Padding(padding: EdgeInsets.only(bottom: 4), child: Text('Donnez votre code seulement après avoir reçu votre colis : c\'est lui qui libère le paiement du vendeur et du livreur.', style: TextStyle(color: C.muted, fontSize: 12.5))),
                         if (const ['PAID', 'CONFIRMED', 'PREPARING', 'READY_FOR_PICKUP', 'IN_TRANSIT', 'DELIVERED', 'COMPLETED'].contains(o['status']))
@@ -1788,7 +1788,7 @@ class _ShopPanelState extends State<ShopPanel> {
                           if (st == 'PAID') const PopupMenuItem(value: 'CONFIRMED', child: Text('Confirmer la commande')),
                           if (st == 'CONFIRMED') const PopupMenuItem(value: 'PREPARING', child: Text('Passer en préparation')),
                           if (st == 'PREPARING') const PopupMenuItem(value: 'READY_FOR_PICKUP', child: Text('Marquer prête')),
-                          if (dm == 'delivery' && (st == 'CONFIRMED' || st == 'PREPARING' || st == 'READY_FOR_PICKUP')) const PopupMenuItem(value: 'pin', child: Text('Code de collecte (livreur)')),
+                          if (dm == 'delivery' && st == 'READY_FOR_PICKUP') const PopupMenuItem(value: 'pin', child: Text('Code de collecte (livreur)')),
                           if (dm == 'pickup' && st == 'READY_FOR_PICKUP') const PopupMenuItem(value: 'handover', child: Text('Valider la remise (code client)')),
                           if (const ['PAID', 'CONFIRMED', 'PREPARING', 'READY_FOR_PICKUP', 'IN_TRANSIT', 'DELIVERED'].contains(st)) const PopupMenuItem(value: 'dispute', child: Text('Ouvrir un litige')),
                         ];

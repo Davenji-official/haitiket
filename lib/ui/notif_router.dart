@@ -48,31 +48,35 @@ Future<void> openNotificationTarget({required String kind, String? ref, String? 
   switch (kind) {
     case 'order':
     case 'offer':
+    case 'handover':
       if (cleanRef != null) {
         try {
-          final o = await _db.from('orders').select('id,customer_id,shops(name)').eq('id', cleanRef).maybeSingle();
+          final o = await _db.from('orders').select('id,customer_id,shops(name,owner_id)').eq('id', cleanRef).maybeSingle();
           final me = _db.auth.currentUser?.id;
+          final shop = (o?['shops'] as Map?) ?? const {};
           if (o != null && o['customer_id'] == me) {
-            nav.push(MaterialPageRoute<void>(builder: (_) => OrderTrackingScreen(orderId: cleanRef, shopName: '${(o['shops'] as Map?)?['name'] ?? 'Boutique'}')));
+            // acheteur : suivi de la commande (choix de l'offre, code de remise)
+            nav.push(MaterialPageRoute<void>(builder: (_) => OrderTrackingScreen(orderId: cleanRef, shopName: '${shop['name'] ?? 'Boutique'}')));
+            return;
+          }
+          if (o != null && shop['owner_id'] == me) {
+            // vendeur : espace vendeur (préparer, marquer prête, code de collecte)
+            ShellNav.go('dashboard');
+            return;
+          }
+          if (o != null) {
+            // livreur : espace livreur (proposer, collecter, remettre)
+            ShellNav.go('courier');
             return;
           }
         } catch (_) {}
-      }
-      if (cleanRef != null) {
-        // vendeur ou livreur affecté : fiche complète (adresse, photos, contacts)
         nav.push(MaterialPageRoute<void>(builder: (_) => OrderDetailsScreen(cleanRef)));
       } else {
         ShellNav.go('dashboard');
       }
       return;
     case 'job':
-      if (cleanRef != null) {
-        final oid = await Repo.jobOrderId(cleanRef);
-        if (oid != null) {
-          nav.push(MaterialPageRoute<void>(builder: (_) => OrderDetailsScreen(oid)));
-          return;
-        }
-      }
+      // nouvelle mission ou offre retenue : l'espace livreur affiche la mission pour proposer son prix / collecter
       ShellNav.go('courier');
       return;
     case 'courier':

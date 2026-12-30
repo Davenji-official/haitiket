@@ -455,6 +455,35 @@ class _CourierState extends State<CourierScreen> with WidgetsBindingObserver {
     }
   }
 
+  /// Actualise la position et affiche les missions du rayon autorisé (zone) autour du livreur.
+  Future<void> findZone() async {
+    if (findingZone) return;
+    setState(() => findingZone = true);
+    try {
+      if (!await Geolocator.isLocationServiceEnabled()) {
+        if (mounted) toast(context, 'Activez la localisation de votre téléphone, puis réessayez.');
+        return;
+      }
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) permission = await Geolocator.requestPermission();
+      if (permission == LocationPermission.denied || permission == LocationPermission.deniedForever) {
+        if (mounted) toast(context, 'Autorisez la localisation pour trouver les missions de votre zone.');
+        return;
+      }
+      if (!_availabilityChecked) await _setAvailability(true);
+      final p = await Geolocator.getCurrentPosition(locationSettings: const LocationSettings(accuracy: LocationAccuracy.high));
+      await Repo.publishCourierLocation(p.latitude, p.longitude, accuracyM: p.accuracy);
+      if (mounted) {
+        toast(context, 'Position mise à jour : missions disponibles dans votre zone (30 km).');
+        reload();
+      }
+    } catch (e) {
+      if (mounted) toast(context, 'Zone non actualisée : ${Repo.err(e)}');
+    } finally {
+      if (mounted) setState(() => findingZone = false);
+    }
+  }
+
   Future<void> _setAvailability(bool available) async {
     await Repo.setCourierAvailable(available);
     _availabilityChecked = available;
@@ -465,6 +494,8 @@ class _CourierState extends State<CourierScreen> with WidgetsBindingObserver {
     }
   }
 
+  final Map<String, bool> pickupReady = {};
+  bool findingZone = false;
   Set<String>? _seenJobs;
   final Set<String> declinedJobs = <String>{};
   String missionTab = 'active'; // active | done | other
@@ -652,6 +683,16 @@ class _CourierState extends State<CourierScreen> with WidgetsBindingObserver {
                 ),
                 Align(alignment: Alignment.centerLeft, child: TextButton.icon(onPressed: withdrawCourierRole, icon: const Icon(Icons.person_remove_alt_1_outlined), label: const Text('Je ne souhaite plus être livreur'))),
                 const SizedBox(height: 12),
+                Container(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(color: C.mint, borderRadius: BorderRadius.circular(16)),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('Vous voyez les missions de votre zone : position GPS de moins de 20 minutes et boutique à moins de 30 km.', style: TextStyle(color: C.muted, fontSize: 12)),
+                    const SizedBox(height: 8),
+                    SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: findingZone ? null : findZone, icon: const Icon(Icons.my_location), label: Text(findingZone ? 'Recherche de votre position…' : 'Trouver les missions dans ma zone'))),
+                  ]),
+                ),
                 Text('Missions proposées', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: C.ink)),
                 const SizedBox(height: 8),
                 if (!avail)
@@ -676,7 +717,10 @@ class _CourierState extends State<CourierScreen> with WidgetsBindingObserver {
                           const SizedBox(height: 6),
                           Wrap(spacing: 8, runSpacing: 6, children: [
                             if (j['order_id'] != null) OutlinedButton.icon(onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => OrderDetailsScreen('${j['order_id']}'))), icon: const Icon(Icons.receipt_long_outlined), label: const Text('Voir la commande')),
-                            FilledButton(onPressed: () => proposePrice(j), child: const Text('Proposer un prix')),
+                            if (j['my_offer_minor'] != null)
+                              Chip(avatar: const Icon(Icons.hourglass_top, size: 16), label: Text('Votre offre : ${money(j['my_offer_minor'] as num, (j['currency'] ?? 'HTG') as String)} · en attente du client'))
+                            else
+                              FilledButton(onPressed: () => proposePrice(j), child: const Text('Proposer un prix')),
                             TextButton(onPressed: () => run(() async { await Repo.declineJob('${j['id']}'); if (mounted) toast(context, 'Mission refusée : elle ne vous sera plus proposée.'); }), child: const Text('Refuser')),
                           ]),
                         ]),
@@ -720,7 +764,8 @@ class _CourierState extends State<CourierScreen> with WidgetsBindingObserver {
                                   if (action == 'delivery') confirm(j, false);
                                 },
                                 itemBuilder: (_) => [
-                                  if (j['status'] == 'assigned') const PopupMenuItem(value: 'pickup', child: Text('Confirmer la collecte')),
+                                  if (j['status'] == 'assigned' && pickupReady['${j['id']}'] == true) const PopupMenuItem(value: 'pickup', child: Text('Confirmer la collecte')),
+                                  if (j['status'] == 'assigned' && pickupReady['${j['id']}'] != true) const PopupMenuItem(enabled: false, value: 'wait', child: Text('Collecte : en attente de la préparation')),
                                   if (j['status'] == 'picked_up') const PopupMenuItem(value: 'delivery', child: Text('Confirmer la remise')),
                                   const PopupMenuItem(value: 'traffic', child: Text('Signaler un retard de circulation')),
                                 ],
