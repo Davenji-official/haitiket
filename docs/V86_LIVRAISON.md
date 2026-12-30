@@ -78,3 +78,11 @@
 - Livreur : numéro d'appel et numéro WhatsApp distincts.
 - Produits : galerie plein écran avec zoom et navigation entre photos/vidéos sans quitter la galerie.
 - Status : bouton « Ajouter » dans la rangée du Marketplace pour les boutiques pro ; anneau de status autour du logo de la boutique.
+
+## V98 (migration 0091)
+- Missions : un livreur voit et reçoit les missions seulement s'il est disponible, avec une position GPS de moins de 20 minutes et à moins de 30 km (réglages courier_gps_max_minutes et courier_alert_radius_km). Bouton « Trouver les missions dans ma zone ».
+- Un livreur qui entre dans une zone ou devient disponible reçoit les missions ouvertes de cette zone.
+- Une seule offre en attente par livreur ; mission attribuée = retirée des écrans et notifications des autres ; désistement = offres annulées + livreurs de la zone alertés de nouveau ; rappels au client pour choisir.
+- Collecte / remise confirmées : notification, son et vibration des DEUX côtés ; bannière « Ouvrir ».
+- Notifications : chaque type mène à la bonne page selon le rôle (acheteur, vendeur, livreur).
+- « Collecte » affichée seulement quand le colis est prêt ; code de remise client seulement quand il est utilisable ; code de collecte vendeur seulement à l'étape « Prête ».
